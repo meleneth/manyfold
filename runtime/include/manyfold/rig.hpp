@@ -10,6 +10,9 @@
 #include <ozz/base/io/archive.h>
 #include <ozz/base/io/stream.h>
 #include <ozz/base/maths/math_archive.h>
+#include <ozz/base/maths/soa_transform.h>
+#include <ozz/base/maths/simd_math.h>
+#include <ozz/base/maths/transform.h>
 #include <string>
 #include <cmath>
 namespace manyfold {
