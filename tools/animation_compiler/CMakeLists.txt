@@ -1,0 +1,15 @@
+cmake_minimum_required(VERSION 3.24)
+project(ManyfoldAnimationCompiler LANGUAGES CXX)
+include(FetchContent)
+set(BUILD_SHARED_LIBS OFF)
+foreach(opt tools data samples howtos tests postfix)
+  set(ozz_build_${opt} OFF CACHE BOOL "" FORCE)
+endforeach()
+FetchContent_Declare(ozz
+  URL https://codeload.github.com/guillaumeblanc/ozz-animation/tar.gz/refs/tags/0.16.0
+  URL_HASH SHA256=a7a34322344e9d839eaf637bbc463404c6aed3f52583dea95c856fea580c2693)
+FetchContent_MakeAvailable(ozz)
+add_executable(manyfold_animation_compiler main.cpp)
+target_compile_features(manyfold_animation_compiler PRIVATE cxx_std_20)
+target_include_directories(manyfold_animation_compiler PRIVATE ../../runtime/include)
+target_link_libraries(manyfold_animation_compiler PRIVATE ozz_animation_offline)

@@ -1,0 +1,63 @@
+include_guard(GLOBAL)
+
+function(manyfold_add_atlas)
+  cmake_parse_arguments(MF "" "TARGET;SOURCE_DIR;NAMESPACE;NO_DILATE_PREFIX" "" ${ARGN})
+  if(MF_UNPARSED_ARGUMENTS OR MF_KEYWORDS_MISSING_VALUES OR NOT MF_TARGET OR NOT MF_SOURCE_DIR OR NOT MF_NAMESPACE)
+    message(FATAL_ERROR "manyfold_add_atlas requires TARGET, SOURCE_DIR and NAMESPACE")
+  endif()
+  get_filename_component(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" DIRECTORY)
+  if(EXISTS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ruby/bin/manyfold-atlas")
+    set(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
+  endif()
+  find_program(MANYFOLD_HOST_RUBY NAMES ruby REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+  get_filename_component(source "${MF_SOURCE_DIR}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+  file(GLOB_RECURSE textures CONFIGURE_DEPENDS "${source}/*.png")
+  set(dir "${CMAKE_CURRENT_BINARY_DIR}/manyfold/${MF_TARGET}")
+  string(JOIN "\n" inventory ${textures})
+  file(CONFIGURE OUTPUT "${dir}/inputs.txt" CONTENT "${inventory}\n" @ONLY)
+  set(png "${dir}/atlas.png")
+  set(header "${dir}/atlas.hpp")
+  add_custom_command(OUTPUT "${png}" "${header}"
+    COMMAND "${MANYFOLD_HOST_RUBY}" "${root}/ruby/bin/manyfold-atlas"
+      "${source}" "${png}" "${header}" "${MF_NAMESPACE}" ${MF_NO_DILATE_PREFIX}
+    DEPENDS "${dir}/inputs.txt" ${textures} "${root}/ruby/bin/manyfold-atlas" "${root}/ruby/lib/manyfold/atlas.rb"
+    VERBATIM)
+  add_custom_target("${MF_TARGET}" DEPENDS "${png}" "${header}")
+  set_property(TARGET "${MF_TARGET}" PROPERTY MANYFOLD_ATLAS_PNG "${png}")
+  set_property(TARGET "${MF_TARGET}" PROPERTY MANYFOLD_ATLAS_HEADER "${header}")
+endfunction()
+
+function(manyfold_add_animation_archive)
+  cmake_parse_arguments(MF "" "TARGET;DEFINITIONS" "" ${ARGN})
+  if(MF_UNPARSED_ARGUMENTS OR MF_KEYWORDS_MISSING_VALUES OR NOT MF_TARGET OR NOT MF_DEFINITIONS)
+    message(FATAL_ERROR "manyfold_add_animation_archive requires TARGET and DEFINITIONS")
+  endif()
+  get_filename_component(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" DIRECTORY)
+  if(EXISTS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tools/animation_compiler/CMakeLists.txt")
+    set(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
+  endif()
+  if(NOT TARGET manyfold_animation_host)
+    include(ExternalProject)
+    set(host_dir "${CMAKE_BINARY_DIR}/manyfold-host")
+    ExternalProject_Add(manyfold_animation_host
+      SOURCE_DIR "${root}/tools/animation_compiler"
+      BINARY_DIR "${host_dir}"
+      CMAKE_GENERATOR Ninja
+      CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E env --unset=CC --unset=CXX --unset=CMAKE_TOOLCHAIN_FILE
+        "${CMAKE_COMMAND}" -G Ninja -S <SOURCE_DIR> -B <BINARY_DIR> -DCMAKE_BUILD_TYPE=Release
+      BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR>
+      BUILD_ALWAYS TRUE
+      BUILD_BYPRODUCTS "${host_dir}/manyfold_animation_compiler"
+      INSTALL_COMMAND "")
+  endif()
+  set(compiler "${CMAKE_BINARY_DIR}/manyfold-host/manyfold_animation_compiler")
+  get_filename_component(definitions "${MF_DEFINITIONS}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}")
+  set(dir "${CMAKE_CURRENT_BINARY_DIR}/manyfold/${MF_TARGET}")
+  set(output "${dir}/rigs.ozz")
+  add_custom_command(OUTPUT "${output}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${dir}"
+    COMMAND "${compiler}" "${definitions}" "${output}"
+    DEPENDS manyfold_animation_host "${compiler}" "${definitions}" VERBATIM)
+  add_custom_target("${MF_TARGET}" DEPENDS "${output}")
+  set_property(TARGET "${MF_TARGET}" PROPERTY MANYFOLD_ANIMATION_ARCHIVE "${output}")
+endfunction()

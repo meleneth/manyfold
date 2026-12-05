@@ -1,2 +1,3 @@
 @PACKAGE_INIT@
 include("${CMAKE_CURRENT_LIST_DIR}/ManyfoldAssets.cmake")
+include("${CMAKE_CURRENT_LIST_DIR}/ManyfoldCook.cmake")
