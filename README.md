@@ -1,8 +1,25 @@
 # Manyfold
 
-A declarative, deterministic asset compilation toolchain for C++ games. Ruby authoring, offline compilation, typed asset graphs, CMake-native integration.
+A Linux-native declarative asset compilation toolchain for C++ games. Linux and Android runtime targets. Ruby authoring, native offline compilation, typed asset graphs and CMake-native integration.
 
-Initial scaffold: graph validation and manifest generation only. Geometry, texture, Ozz and runtime extraction are pending. Intended first consumers: Fairlanes and Vectorburn.
+## Current implementation
+
+Graph manifests and asset-set dependency closures; extracted strict OBJ reader, skeleton/clip DSL, rig serializer, native Ozz compiler and deterministic PNG atlas packer. Asset directories contain an asset.rb and independently versioned source artwork. XCF extraction and unified graph cooking are not yet implemented.
+
+## CMake integration
+
+```cmake
+add_subdirectory(path/to/manyfold)
+manyfold_add_library(TARGET game_assets SOURCE_DIR assets)
+manyfold_add_atlas(TARGET game_textures SOURCE_DIR assets/textures NAMESPACE game::textures)
+manyfold_add_animation_archive(TARGET game_rigs DEFINITIONS "${rig_definitions}")
+```
+
+The atlas target exposes MANYFOLD_ATLAS_PNG and MANYFOLD_ATLAS_HEADER properties; the rig target exposes MANYFOLD_ANIMATION_ARCHIVE. These targets cook files without imposing a runtime storage policy. To embed a cooked binary in an existing C++ target, use manyfold_embed(TARGET game INPUT <path> NAME <identifier> PRODUCER <cook-target>). The caller must link its own Ozz runtime when consuming archives.
+
+Ruby import paths: ruby/lib/manyfold/mesh.rb, animation.rb, rig_writer.rb, atlas.rb. Legacy Fairlanes rig signatures and archive magic are supported for migration. The atlas accepts NO_DILATE_PREFIX to preserve effects-specific alpha semantics. Consumer-specific model composition and combat action coverage remain in the game.
+
+## Tests
 
 ```sh
 cmake -S . -B build -G Ninja
@@ -11,4 +28,4 @@ cmake -S examples/minimal -B build-example -G Ninja
 cmake --build build-example
 ```
 
-See [architecture](docs/architecture.md). GitLab CI only.
+See [architecture](docs/architecture.md) and [migration](docs/migration.md). GitLab CI only.

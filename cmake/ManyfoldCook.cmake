@@ -61,3 +61,24 @@ function(manyfold_add_animation_archive)
   add_custom_target("${MF_TARGET}" DEPENDS "${output}")
   set_property(TARGET "${MF_TARGET}" PROPERTY MANYFOLD_ANIMATION_ARCHIVE "${output}")
 endfunction()
+
+# Attach an independently cooked binary to an existing C++ target.
+# Embedding is a packaging choice, not a cooker requirement.
+function(manyfold_embed)
+  cmake_parse_arguments(MF "" "TARGET;INPUT;NAME;PRODUCER" "" ${ARGN})
+  if(MF_UNPARSED_ARGUMENTS OR MF_KEYWORDS_MISSING_VALUES OR NOT MF_TARGET OR NOT MF_INPUT OR NOT MF_NAME)
+    message(FATAL_ERROR "manyfold_embed requires TARGET, INPUT and NAME")
+  endif()
+  if(NOT TARGET "${MF_TARGET}" OR NOT MF_NAME MATCHES "^[a-zA-Z_][a-zA-Z0-9_]*$")
+    message(FATAL_ERROR "invalid embedding target or symbol")
+  endif()
+  set(dir "${CMAKE_CURRENT_BINARY_DIR}/manyfold/embed/${MF_TARGET}")
+  set(output "${dir}/${MF_NAME}.hpp")
+  set(script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ManyfoldEmbed.cmake")
+  add_custom_command(OUTPUT "${output}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${dir}"
+    COMMAND "${CMAKE_COMMAND}" "-DINPUT=${MF_INPUT}" "-DOUTPUT=${output}" "-DNAME=${MF_NAME}" -P "${script}"
+    DEPENDS "${MF_INPUT}" "${script}" ${MF_PRODUCER} VERBATIM)
+  target_sources("${MF_TARGET}" PRIVATE "${output}")
+  target_include_directories("${MF_TARGET}" PRIVATE "${dir}")
+endfunction()
