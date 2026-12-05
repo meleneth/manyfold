@@ -6,8 +6,9 @@ foreach(opt tools data samples howtos tests postfix)
   set(ozz_build_${opt} OFF CACHE BOOL "" FORCE)
 endforeach()
 FetchContent_Declare(ozz
-  URL https://codeload.github.com/guillaumeblanc/ozz-animation/tar.gz/refs/tags/0.16.0
-  URL_HASH SHA256=a7a34322344e9d839eaf637bbc463404c6aed3f52583dea95c856fea580c2693)
+  GIT_REPOSITORY https://github.com/guillaumeblanc/ozz-animation.git
+  GIT_TAG 0.16.0
+  GIT_SHALLOW TRUE)
 FetchContent_MakeAvailable(ozz)
 add_executable(manyfold_animation_compiler main.cpp)
 target_compile_features(manyfold_animation_compiler PRIVATE cxx_std_20)
