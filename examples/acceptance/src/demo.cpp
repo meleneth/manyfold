@@ -7,7 +7,7 @@
 #include <memory>
 int main(int argc,char** argv) try {
   namespace ids=fixture::ids;
-  auto assets=fixture::bundle(argc>1?fixture::external(argv[1]):fixture::embedded());
+  auto assets=argc>1?fixture::external(argv[1]):fixture::embedded();
   auto body=manyfold::decode_mesh(assets.resolve(ids::mesh::id_body));
   auto sword=manyfold::decode_mesh(assets.resolve(ids::mesh::id_sword));
   auto rig=manyfold::decode_rig(assets.resolve(ids::rig::id_creature));

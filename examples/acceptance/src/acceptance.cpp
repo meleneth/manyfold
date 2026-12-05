@@ -7,8 +7,8 @@ void require(bool ok,const char* message) { if(!ok) throw std::runtime_error(mes
 int main(int argc,char** argv) try {
   require(argc==2,"external bundle required");
   namespace ids=fixture::ids;
-  auto a=fixture::bundle(fixture::embedded());
-  auto b=fixture::bundle(fixture::external(argv[1]));
+  auto a=fixture::embedded();
+  auto b=fixture::external(argv[1]);
   auto equal=[&](auto id) {
     auto x=a.resolve(id),y=b.resolve(id);
     require(std::ranges::equal(x.bytes(),y.bytes()),"storage mismatch");
@@ -35,7 +35,7 @@ int main(int argc,char** argv) try {
   };
   auto idle=angle(0),wave=angle(1),mid=angle(0.5f);
   require(idle<mid && mid<wave,"blend between sampled endpoints");
-  auto retained=[&]{auto local=fixture::bundle(fixture::embedded());return local.resolve(ids::mesh::id_body);}();
+  auto retained=fixture::embedded().resolve(ids::mesh::id_body);
   require(retained.bytes().size()==192,"payload ownership");
   std::cout<<"Manyfold acceptance passed\n";
   return 0;

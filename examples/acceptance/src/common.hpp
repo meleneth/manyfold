@@ -9,8 +9,7 @@
 namespace fixture {
 namespace ids = manyfold::generated::demo_assets;
 inline auto embedded() {
-  auto b=std::as_bytes(std::span(demo_bytes));
-  return std::make_shared<const std::vector<std::byte>>(b.begin(),b.end());
+  return manyfold::Bundle(std::as_bytes(std::span(demo_bytes)),ids::index,ids::manifest);
 }
 inline auto external(const char* path) {
   std::ifstream file(path,std::ios::binary);
@@ -18,9 +17,7 @@ inline auto external(const char* path) {
   std::vector<char> b{std::istreambuf_iterator<char>(file),{}};
   std::vector<std::byte> bytes(b.size());
   if(!b.empty()) std::memcpy(bytes.data(),b.data(),b.size());
-  return std::make_shared<const std::vector<std::byte>>(std::move(bytes));
-}
-inline auto bundle(std::shared_ptr<const std::vector<std::byte>> bytes) {
-  return manyfold::Bundle(std::move(bytes),ids::index,ids::manifest);
+  auto storage=std::make_shared<const std::vector<std::byte>>(std::move(bytes));
+  return manyfold::Bundle(std::move(storage),ids::index,ids::manifest);
 }
 }

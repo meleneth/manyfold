@@ -17,16 +17,15 @@ struct Entry {
   std::uint64_t offset, size;
 };
 struct Payload {
-  std::shared_ptr<const std::vector<std::byte>> owner;
-  std::size_t offset, size;
-  [[nodiscard]] std::span<const std::byte> bytes() const {
-    return std::span<const std::byte>(*owner).subspan(offset, size);
-  }
+  std::shared_ptr<const void> owner;
+  std::span<const std::byte> view;
+  [[nodiscard]] std::span<const std::byte> bytes() const { return view; }
 };
 // Development reader. The generated index must accompany its cooked bundle.
 // No GPU ownership, global registry or renderer dependency.
 class Bundle {
-  std::shared_ptr<const std::vector<std::byte>> data_;
+  std::span<const std::byte> data_;
+  std::shared_ptr<const void> owner_;
   std::vector<Entry> entries_;
   std::size_t payload_;
   static std::uint64_t little(std::span<const std::byte> b) {
@@ -38,9 +37,14 @@ class Bundle {
 public:
   Bundle(std::shared_ptr<const std::vector<std::byte>> data,
          std::span<const Entry> index, std::string_view expected_manifest)
-      : data_(std::move(data)), entries_(index.begin(), index.end()), payload_(0) {
-    if (!data_ || data_->size() < 16) throw std::runtime_error("truncated Manyfold bundle");
-    auto b = std::span<const std::byte>(*data_);
+      : Bundle(data ? std::span<const std::byte>(*data) : std::span<const std::byte>{},
+               index, expected_manifest, data) {}
+
+  // A borrowed backing span must outlive the bundle and its resolved payloads.
+  Bundle(std::span<const std::byte> b, std::span<const Entry> index,
+         std::string_view expected_manifest, std::shared_ptr<const void> owner = {})
+      : data_(b), owner_(std::move(owner)), entries_(index.begin(), index.end()), payload_(0) {
+    if (b.size() < 16) throw std::runtime_error("truncated Manyfold bundle");
     if (std::string_view(reinterpret_cast<const char*>(b.data()), 4) != "MFDB" ||
         little(b.subspan(4, 4)) != 1) throw std::runtime_error("unsupported Manyfold bundle");
     const auto len = little(b.subspan(8, 8));
@@ -58,7 +62,7 @@ public:
     for (const auto& e : entries_) {
       if (e.id != id.value) continue;
       if (e.format != F) throw std::runtime_error("Manyfold artifact type mismatch");
-      return {data_, payload_ + static_cast<std::size_t>(e.offset), static_cast<std::size_t>(e.size)};
+      return {owner_, data_.subspan(payload_ + static_cast<std::size_t>(e.offset), static_cast<std::size_t>(e.size))};
     }
     throw std::runtime_error("unknown Manyfold artifact");
   }
