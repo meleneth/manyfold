@@ -15,7 +15,11 @@ manyfold_add_atlas(TARGET game_textures SOURCE_DIR assets/textures NAMESPACE gam
 manyfold_add_animation_archive(TARGET game_rigs DEFINITIONS "${rig_definitions}")
 ```
 
-The library target exposes MANYFOLD_BUNDLE, MANYFOLD_MANIFEST and MANYFOLD_INDEX. Enable ANIMATION for skeletal declarations. Linking the asset target exposes its generated <target>/index.hpp and the development bundle reader. The reader checks manifest identity and payload bounds, but does not verify payload digests yet. See examples/bundle. The atlas target exposes MANYFOLD_ATLAS_PNG and MANYFOLD_ATLAS_HEADER properties; the rig target exposes MANYFOLD_ANIMATION_ARCHIVE. These targets cook files without imposing a runtime storage policy. To embed a cooked binary in an existing C++ target, use manyfold_embed(TARGET game INPUT <path> NAME <identifier> PRODUCER <cook-target>). The caller must link its own Ozz runtime when consuming archives.
+The library target exposes `MANYFOLD_BUNDLE`, `MANYFOLD_MANIFEST` and `MANYFOLD_INDEX`. Enable `ANIMATION` for skeletal declarations. Linking the asset target exposes its generated `<target>/index.hpp` and the development bundle reader. The reader checks manifest identity and payload bounds. The atlas target exposes `MANYFOLD_ATLAS_PNG` and `MANYFOLD_ATLAS_HEADER`. The rig target exposes `MANYFOLD_ANIMATION_ARCHIVE`. The caller links its Ozz runtime when consuming archives.
+
+To embed a cooked file, use `manyfold_embed(TARGET game INPUT <path> NAME <identifier> PRODUCER <cook-target>)`. Supply `PRODUCER` for a separate cooking target. Packaging requires `llvm-objcopy` from the host or Android NDK. You can override the executable with `MANYFOLD_LLVM_OBJCOPY`.
+
+Include `<identifier>.hpp` to access the immutable byte array. The binding supports array decay and `sizeof` for nonempty files and provides an empty span for zero-byte files. `std::as_bytes(std::span(identifier))` works for both. See [the bundle example](examples/bundle/main.cpp) for passing linked bytes directly to the reader.
 
 Ruby import paths: ruby/lib/manyfold/mesh.rb, animation.rb, rig_writer.rb, atlas.rb. Legacy Fairlanes rig signatures and archive magic are supported for migration. The atlas accepts NO_DILATE_PREFIX to preserve effects-specific alpha semantics. Consumer-specific model composition and combat action coverage remain in the game.
 
@@ -27,5 +31,7 @@ ctest --test-dir build --output-on-failure
 cmake -S examples/minimal -B build-example -G Ninja
 cmake --build build-example
 ```
+
+Run `python3 tools/benchmark_embed.py --mib 4` on Linux to compare the former C++ payload generation with direct ELF packaging. The benchmark reports wall time, peak RSS, intermediate file sizes, and final object sizes. It measures the reusable ELF template separately.
 
 See [architecture](docs/architecture.md) and [migration](docs/migration.md) and [deferred goals](docs/future.md). GitLab CI only.

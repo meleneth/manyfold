@@ -37,6 +37,8 @@ Linux-only authoring and build host; Linux and Android runtime targets. No Windo
 
 ## Storage and residency
 
-Cooked artifacts have logical identities independent of their physical storage. Embedded C++ data remains the initial packaging backend; external packs and append-only release generations must be replaceable without changing resource consumers. Asset sets declare transitive dependencies; the compiler emits deterministic closures. Availability, CPU decoding and GPU residency are separate responsibilities. Runtime leases and event-driven loading are future work, not implemented by the graph manifest. Multiple atlas pages must remain possible. The workbench is not required to cook assets.
+Cookers produce canonical binary artifacts, including bundles, atlas PNGs and animation archives. `manyfold_embed` packages each requested artifact as its own relocatable ELF object. It uses a single empty object from the target compiler for ELF architecture and ABI metadata. LLVM objcopy fills its 16-byte-aligned, read-only asset section and adds a hidden symbol derived from the CMake target and binding name. The asset bytes link directly into the consumer. C++ bindings contain sizes and declarations, while generated atlas metadata and typed asset indexes retain their existing roles.
+
+The bundle reader consumes an immutable byte span and can retain a backing owner for resolved payloads. Linked bytes have static lifetime. File-backed callers can pass an owning vector through the same lookup interface. Asset sets declare transitive dependencies and the compiler emits deterministic closures. Availability, CPU decoding and GPU residency are separate responsibilities.
 
 See [deferred goals](future.md) for scope deliberately excluded from the initial migration.

@@ -54,15 +54,51 @@ function(manyfold_embed)
   if(NOT TARGET "${MF_TARGET}" OR NOT MF_NAME MATCHES "^[a-zA-Z_][a-zA-Z0-9_]*$")
     message(FATAL_ERROR "invalid embedding target or symbol")
   endif()
+  get_target_property(type "${MF_TARGET}" TYPE)
+  if(NOT type MATCHES "^(EXECUTABLE|STATIC_LIBRARY|SHARED_LIBRARY|MODULE_LIBRARY)$" OR
+     NOT CMAKE_CXX_COMPILER_LOADED OR NOT CMAKE_SYSTEM_NAME MATCHES "^(Linux|Android)$")
+    message(FATAL_ERROR "manyfold_embed requires a Linux or Android C++ executable or library")
+  endif()
+  get_property(names TARGET "${MF_TARGET}" PROPERTY MANYFOLD_EMBED_NAMES)
+  if(MF_NAME IN_LIST names)
+    message(FATAL_ERROR "Manyfold asset ${MF_NAME} is already embedded in ${MF_TARGET}")
+  endif()
+  set_property(TARGET "${MF_TARGET}" APPEND PROPERTY MANYFOLD_EMBED_NAMES "${MF_NAME}")
+
+  if(CMAKE_OBJCOPY MATCHES "/llvm-objcopy(-[0-9]+)?$" AND NOT DEFINED MANYFOLD_LLVM_OBJCOPY)
+    set(MANYFOLD_LLVM_OBJCOPY "${CMAKE_OBJCOPY}")
+  endif()
+  get_filename_component(compiler_dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+  find_program(MANYFOLD_LLVM_OBJCOPY NAMES llvm-objcopy HINTS "${compiler_dir}"
+    REQUIRED NO_CMAKE_FIND_ROOT_PATH)
+  if(NOT TARGET manyfold_elf_template)
+    # Preserve the target compiler's ELF class, machine, endianness and ABI flags.
+    add_library(manyfold_elf_template OBJECT EXCLUDE_FROM_ALL
+      "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ManyfoldElf.cpp")
+    set_target_properties(manyfold_elf_template PROPERTIES INTERPROCEDURAL_OPTIMIZATION FALSE)
+    target_compile_options(manyfold_elf_template PRIVATE -fno-lto)
+  endif()
+
+  get_filename_component(input "${MF_INPUT}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
   set(dir "${CMAKE_CURRENT_BINARY_DIR}/manyfold/embed/${MF_TARGET}")
-  set(output "${dir}/${MF_NAME}.hpp")
+  set(object "${dir}/$<CONFIG>/${MF_NAME}.o")
+  string(SHA256 namespace "${MF_TARGET}")
+  set(symbol "manyfold_${namespace}_${MF_NAME}")
   set(script "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ManyfoldEmbed.cmake")
-  add_custom_command(OUTPUT "${output}"
-    COMMAND "${CMAKE_COMMAND}" -E make_directory "${dir}"
-    COMMAND "${CMAKE_COMMAND}" "-DINPUT=${MF_INPUT}" "-DOUTPUT=${output}" "-DNAME=${MF_NAME}" -P "${script}"
-    DEPENDS "${MF_INPUT}" "${script}" ${MF_PRODUCER} VERBATIM)
-  target_sources("${MF_TARGET}" PRIVATE "${output}")
-  target_include_directories("${MF_TARGET}" PRIVATE "${dir}")
+  # The binding is identical across configurations, but give each configuration
+  # its own outputs so concurrent builds never write the same files.
+  set(header "${dir}/$<CONFIG>/${MF_NAME}.hpp")
+  add_custom_command(OUTPUT "${object}" "${header}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${dir}/$<CONFIG>"
+    COMMAND "${CMAKE_COMMAND}" "-DINPUT=${input}" "-DOBJECT=${object}" "-DHEADER=${header}"
+      "-DNAME=${MF_NAME}" "-DSYMBOL=${symbol}" "-DOBJCOPY=${MANYFOLD_LLVM_OBJCOPY}"
+      "-DTEMPLATE=$<TARGET_OBJECTS:manyfold_elf_template>" -P "${script}"
+    DEPENDS "${input}" "${script}" "${MANYFOLD_LLVM_OBJCOPY}"
+      manyfold_elf_template $<TARGET_OBJECTS:manyfold_elf_template> ${MF_PRODUCER} VERBATIM)
+  set_source_files_properties("${object}" PROPERTIES EXTERNAL_OBJECT TRUE)
+  target_sources("${MF_TARGET}" PRIVATE "${object}" "${header}")
+  target_include_directories("${MF_TARGET}" PRIVATE "${dir}/$<CONFIG>")
+  target_compile_features("${MF_TARGET}" PRIVATE cxx_std_20)
 endfunction()
 
 function(manyfold_require_animation_host output_variable)

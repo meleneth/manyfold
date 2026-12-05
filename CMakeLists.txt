@@ -15,12 +15,14 @@ if(MANYFOLD_BUILD_TESTS)
   add_test(NAME manyfold.cooker COMMAND "${MANYFOLD_TEST_RUBY}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cooker_test.rb")
   add_test(NAME manyfold.bundle COMMAND "${MANYFOLD_TEST_RUBY}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/bundle_test.rb")
   add_test(NAME manyfold.rig_bundle COMMAND "${MANYFOLD_TEST_RUBY}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/rig_bundle_test.rb")
+  add_test(NAME manyfold.embed COMMAND "${MANYFOLD_TEST_RUBY}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/embed_test.rb")
 endif()
 set(manyfold_install_dir "share/Manyfold")
 install(DIRECTORY ruby/ DESTINATION "${manyfold_install_dir}/ruby")
 install(DIRECTORY tools/ DESTINATION "${manyfold_install_dir}/tools")
 install(DIRECTORY runtime/ DESTINATION "${manyfold_install_dir}/runtime")
-install(FILES cmake/ManyfoldAssets.cmake cmake/ManyfoldCook.cmake cmake/ManyfoldEmbed.cmake DESTINATION "${manyfold_install_dir}")
+install(FILES cmake/ManyfoldAssets.cmake cmake/ManyfoldCook.cmake cmake/ManyfoldEmbed.cmake
+  cmake/ManyfoldElf.cpp DESTINATION "${manyfold_install_dir}")
 configure_package_config_file(cmake/ManyfoldConfig.cmake.in
   "${CMAKE_CURRENT_BINARY_DIR}/ManyfoldConfig.cmake"
   INSTALL_DESTINATION "${manyfold_install_dir}")
