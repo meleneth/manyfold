@@ -35,17 +35,8 @@ struct Rig {
     throw std::runtime_error("unknown clip");
   }
 };
-// Accepts trusted cooker output. Ozz's own deserializer is not a hostile-input validator.
-inline Rig decode_rig(const Payload& p) {
-  auto bytes=p.bytes();
-  ozz::io::MemoryStream stream;
-  if(bytes.size()<13 || stream.Write(bytes.data(),bytes.size())!=bytes.size() ||
-     stream.Seek(0,ozz::io::Stream::kSet)!=0) throw std::runtime_error("invalid rig stream");
-  ozz::io::IArchive a(&stream);
-  std::uint32_t magic{},version{},count{};
-  a>>magic; a>>version; a>>count;
-  if(magic!=animation::archive::magic || version!=animation::archive::version || count!=1)
-    throw std::runtime_error("expected one cooked rig");
+namespace detail {
+inline Rig read_rig(ozz::io::IArchive& a) {
   Rig r; ozz::string name; a>>name; r.name=name.c_str();
   if(!a.TestTag<ozz::animation::Skeleton>()) throw std::runtime_error("missing skeleton");
   a>>r.skeleton;
@@ -61,7 +52,9 @@ inline Rig decode_rig(const Payload& p) {
     a>>name; c.role=name.c_str(); a>>name; c.layer=name.c_str();
     a>>c.loop; a>>c.additive; a>>c.rate; a>>c.transition;
     std::uint32_t masks{},markers{}; a>>masks; a>>markers;
-    if(masks>static_cast<unsigned>(r.skeleton.num_joints()) || markers>1000000) throw std::runtime_error("invalid clip counts");
+    if(masks>static_cast<unsigned>(r.skeleton.num_joints()) || markers>1000000 ||
+       !std::isfinite(c.rate) || c.rate<=0 || !std::isfinite(c.transition) || c.transition<0)
+      throw std::runtime_error("invalid clip metadata");
     for(std::uint32_t j=0;j<masks;++j) {
       std::uint32_t joint{}; float weight{}; a>>joint; a>>weight;
       if(joint>=static_cast<unsigned>(r.skeleton.num_joints()) || !(weight>=0 && weight<=1)) throw std::runtime_error("invalid mask");
@@ -74,6 +67,37 @@ inline Rig decode_rig(const Payload& p) {
   }
   return r;
 }
+} // namespace detail
+
+// Accepts trusted cooker output. Ozz's own deserializer is not a hostile-input validator.
+// Each returned rig owns its decoded data.
+inline std::vector<Rig> decode_rig_archive(std::span<const std::byte> bytes) {
+  if (bytes.size() < 13) throw std::runtime_error("missing Manyfold rig archive header");
+  ozz::io::MemoryStream stream;
+  if (stream.Write(bytes.data(), bytes.size()) != bytes.size() ||
+      stream.Seek(0, ozz::io::Stream::kSet) != 0)
+    throw std::runtime_error("invalid rig stream");
+
+  ozz::io::IArchive archive(&stream);
+  std::uint32_t magic{}, version{}, count{};
+  archive >> magic;
+  archive >> version;
+  archive >> count;
+  if (magic != animation::archive::magic || version != animation::archive::version || count > 1'000'000)
+    throw std::runtime_error("incompatible Manyfold rig archive version");
+
+  std::vector<Rig> rigs;
+  rigs.reserve(count);
+  for (std::uint32_t i = 0; i < count; ++i) rigs.push_back(detail::read_rig(archive));
+  return rigs;
+}
+
+inline Rig decode_rig(const Payload& payload) {
+  auto rigs = decode_rig_archive(payload.bytes());
+  if (rigs.size() != 1) throw std::runtime_error("expected one cooked rig");
+  return std::move(rigs.front());
+}
+
 class PoseSampler {
   const Rig& rig_;
   ozz::animation::SamplingJob::Context a_,b_;

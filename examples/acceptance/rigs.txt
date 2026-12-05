@@ -1,0 +1,7 @@
+manyfold_rigs 1 2
+first 1 0 0
+root - 0 0 0 0 0 0 1 1 1 1
+second 2 1 0
+root - 0 0 0 0 0 0 1 1 1 1
+child root 0.5 0 0 0 0 0 1 1 1 1
+socket child 0.25 0 0 0 0 0 1 1 1 1

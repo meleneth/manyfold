@@ -1,4 +1,5 @@
 #include "common.hpp"
+#include "demo_rigs_bytes.hpp"
 #include <algorithm>
 #include <iostream>
 #include <cmath>
@@ -21,6 +22,11 @@ int main(int argc,char** argv) try {
   require(!std::ranges::equal(image.pixels(),manyfold::decode_image(a.resolve(ids::texture::id_red)).pixels()),"texture variants");
   auto rig=manyfold::decode_rig(a.resolve(ids::rig::id_creature));
   require(rig.skeleton.num_joints()==2 && rig.sockets.size()==1,"rig structure");
+  const auto archive = manyfold::decode_rig_archive(std::as_bytes(std::span{demo_rigs_bytes}));
+  require(archive.size() == 2, "multi-rig archive size");
+  require(archive[0].name == "first" && archive[0].skeleton.num_joints() == 1, "first rig");
+  require(archive[1].name == "second" && archive[1].skeleton.num_joints() == 2, "second rig");
+  require(archive[1].sockets.size() == 1 && archive[1].sockets[0].joint == 1, "second rig socket");
   manyfold::PoseSampler sample(rig);
   auto angle=[&](float blend) {
     auto pose=sample.evaluate(rig.clip("idle"),rig.clip("wave"),0.5f,blend);
