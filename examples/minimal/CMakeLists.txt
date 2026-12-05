@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.24)
+project(ManyfoldExample LANGUAGES NONE)
+add_subdirectory(../.. manyfold-sdk)
+manyfold_add_library(TARGET game_assets SOURCE_DIR assets)
+add_custom_target(example ALL)
+add_dependencies(example game_assets_cook)

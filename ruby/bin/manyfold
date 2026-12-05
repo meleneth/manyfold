@@ -1,0 +1,20 @@
+#!/usr/bin/env ruby
+# frozen_string_literal: true
+require_relative "../lib/manyfold"
+require "fileutils"
+require "tempfile"
+
+abort "usage: manyfold SOURCE_DIR MANIFEST" unless ARGV.length == 2
+source, output = ARGV
+begin
+  raise Manyfold::Error, "missing source directory" unless File.directory?(source)
+  data = JSON.pretty_generate(Manyfold.load_directory(source).manifest) + "\n"
+  FileUtils.mkdir_p(File.dirname(output))
+  Tempfile.create(["manifest", ".tmp"], File.dirname(output)) do |file|
+    file.write(data)
+    file.close
+    File.rename(file.path, output)
+  end
+rescue Manyfold::Error => e
+  abort e.message
+end

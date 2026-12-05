@@ -1,0 +1,13 @@
+image: debian:stable-slim
+stages: [test]
+test:
+  stage: test
+  before_script:
+    - apt-get update
+    - apt-get install -y --no-install-recommends ruby ruby-minitest cmake ninja-build
+  script:
+    - cmake -S . -B build -G Ninja
+    - ctest --test-dir build --output-on-failure
+    - cmake -S examples/minimal -B build-example -G Ninja
+    - cmake --build build-example
+    - test -s build-example/manyfold/game_assets/manifest.json
