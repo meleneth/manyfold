@@ -32,25 +32,7 @@ function(manyfold_add_animation_archive)
   if(MF_UNPARSED_ARGUMENTS OR MF_KEYWORDS_MISSING_VALUES OR NOT MF_TARGET OR NOT MF_DEFINITIONS)
     message(FATAL_ERROR "manyfold_add_animation_archive requires TARGET and DEFINITIONS")
   endif()
-  get_filename_component(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" DIRECTORY)
-  if(EXISTS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tools/animation_compiler/CMakeLists.txt")
-    set(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
-  endif()
-  if(NOT TARGET manyfold_animation_host)
-    include(ExternalProject)
-    set(host_dir "${CMAKE_BINARY_DIR}/manyfold-host")
-    ExternalProject_Add(manyfold_animation_host
-      SOURCE_DIR "${root}/tools/animation_compiler"
-      BINARY_DIR "${host_dir}"
-      CMAKE_GENERATOR Ninja
-      CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E env --unset=CC --unset=CXX --unset=CMAKE_TOOLCHAIN_FILE
-        "${CMAKE_COMMAND}" -G Ninja -S <SOURCE_DIR> -B <BINARY_DIR> -DCMAKE_BUILD_TYPE=Release
-      BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR>
-      BUILD_ALWAYS TRUE
-      BUILD_BYPRODUCTS "${host_dir}/manyfold_animation_compiler"
-      INSTALL_COMMAND "")
-  endif()
-  set(compiler "${CMAKE_BINARY_DIR}/manyfold-host/manyfold_animation_compiler")
+  manyfold_require_animation_host(compiler)
   get_filename_component(definitions "${MF_DEFINITIONS}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_BINARY_DIR}")
   set(dir "${CMAKE_CURRENT_BINARY_DIR}/manyfold/${MF_TARGET}")
   set(output "${dir}/rigs.ozz")
@@ -81,4 +63,27 @@ function(manyfold_embed)
     DEPENDS "${MF_INPUT}" "${script}" ${MF_PRODUCER} VERBATIM)
   target_sources("${MF_TARGET}" PRIVATE "${output}")
   target_include_directories("${MF_TARGET}" PRIVATE "${dir}")
+endfunction()
+
+function(manyfold_require_animation_host output_variable)
+  get_filename_component(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" DIRECTORY)
+  if(EXISTS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/tools/animation_compiler/CMakeLists.txt")
+    set(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
+  endif()
+  if(NOT TARGET manyfold_animation_host)
+    include(ExternalProject)
+    set(host_dir "${CMAKE_BINARY_DIR}/manyfold-host")
+    ExternalProject_Add(manyfold_animation_host
+      SOURCE_DIR "${root}/tools/animation_compiler"
+      BINARY_DIR "${host_dir}"
+      CMAKE_GENERATOR Ninja
+      CONFIGURE_COMMAND "${CMAKE_COMMAND}" -E env --unset=CC --unset=CXX --unset=CMAKE_TOOLCHAIN_FILE
+        "${CMAKE_COMMAND}" -G Ninja -S <SOURCE_DIR> -B <BINARY_DIR> -DCMAKE_BUILD_TYPE=Release
+      BUILD_COMMAND "${CMAKE_COMMAND}" --build <BINARY_DIR>
+      BUILD_ALWAYS TRUE
+      BUILD_BYPRODUCTS "${host_dir}/manyfold_animation_compiler"
+      INSTALL_COMMAND "")
+  endif()
+  set(compiler "${CMAKE_BINARY_DIR}/manyfold-host/manyfold_animation_compiler")
+  set(${output_variable} "${compiler}" PARENT_SCOPE)
 endfunction()

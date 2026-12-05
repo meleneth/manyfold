@@ -4,13 +4,13 @@ require_relative "../lib/manyfold/bundle"
 require "fileutils"
 require "tempfile"
 
-abort "usage: manyfold SOURCE_DIR MANIFEST [BUNDLE]" unless (2..3).cover?(ARGV.length)
-source, output, bundle_path = ARGV
+abort "usage: manyfold SOURCE_DIR MANIFEST [BUNDLE [ANIMATION_COMPILER]]" unless (2..4).cover?(ARGV.length)
+source, output, bundle_path, compiler = ARGV
 begin
   raise Manyfold::Error, "missing source directory" unless File.directory?(source)
   graph = Manyfold.load_directory(source)
   if bundle_path
-    bundle, manifest = Manyfold::Bundle.cook(graph)
+    bundle, manifest = Manyfold::Bundle.cook(graph, animation_compiler: compiler)
     FileUtils.mkdir_p(File.dirname(bundle_path))
     Tempfile.create(["bundle", ".tmp"], File.dirname(bundle_path)) do |file|
       file.binmode

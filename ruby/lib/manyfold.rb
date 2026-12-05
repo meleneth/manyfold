@@ -12,6 +12,8 @@ module Manyfold
     def initialize
       @nodes = {}
       @sources = {}
+      @rigs = {}
+      @clips = {}
     end
 
     def asset(kind, name, depends_on: [], source: nil)
@@ -23,7 +25,24 @@ module Manyfold
       @sources[id] = resolve_source(source) if source
     end
 
-    attr_reader :sources
+    attr_reader :sources, :rigs, :clips
+
+    def skeleton(name, &block)
+      Animation.id(name, "skeleton")
+      definition = Animation::Skeleton.new(name, &block)
+      asset(:rig, name)
+      @rigs[name] = [name, definition.joints, definition.sockets]
+      (@skeletons ||= {})[name] = definition
+    end
+
+    def animation(name, rig:, role: nil, **settings, &block)
+      Animation.id(name, "animation")
+      Animation.id(role, "animation role") if role
+      definition = (@skeletons || {}).fetch(rig) { raise Error, "unknown rig: #{rig}" }
+      raise Error, "duplicate animation: #{name}" if @clips.key?(name)
+      @clips[name] = [Animation::Clip.new(name, rig, definition, **settings, &block), role]
+    end
+
 
     def evaluate(path, root)
       @directory = File.dirname(path)
