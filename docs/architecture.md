@@ -34,3 +34,7 @@ Deterministic manifests; missing references; cycles; duplicate IDs; no-op builds
 ## Platform and workbench
 
 Linux-only authoring and build host; Linux and Android runtime targets. No Windows support. The optional workbench consumes the same compiler API as CMake. Editor adapters launch GIMP/Krita externally initially; embedding is optional and compositor-dependent. Linux inotify watches directory changes, including atomic saves, and emits invalidation events. The compiler resolves dependencies; successful artifact publication drives preview updates. No editor dependency in the runtime.
+
+## Storage and residency
+
+Cooked artifacts have logical identities independent of their physical storage. Embedded C++ data remains the initial packaging backend; external packs and append-only release generations must be replaceable without changing resource consumers. Asset sets declare transitive dependencies; the compiler emits deterministic closures. Availability, CPU decoding and GPU residency are separate responsibilities. Runtime leases and event-driven loading are future work, not implemented by the graph manifest. Multiple atlas pages must remain possible. The workbench is not required to cook assets.

@@ -1,4 +1,7 @@
 include_guard(GLOBAL)
+if(NOT CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux")
+  message(FATAL_ERROR "Manyfold requires a Linux build host")
+endif()
 function(manyfold_add_library)
   cmake_parse_arguments(MF "" "TARGET;SOURCE_DIR" "" ${ARGN})
   if(MF_UNPARSED_ARGUMENTS OR MF_KEYWORDS_MISSING_VALUES OR NOT MF_TARGET OR NOT MF_SOURCE_DIR)
@@ -19,9 +22,11 @@ function(manyfold_add_library)
   file(GLOB_RECURSE inputs CONFIGURE_DEPENDS LIST_DIRECTORIES false "${source}/*")
   file(GLOB_RECURSE compiler_inputs CONFIGURE_DEPENDS LIST_DIRECTORIES false "${root}/ruby/*")
   set(output "${CMAKE_CURRENT_BINARY_DIR}/manyfold/${MF_TARGET}/manifest.json")
+  string(JOIN "\n" inventory ${inputs} ${compiler_inputs})
+  file(CONFIGURE OUTPUT "${output}.inputs" CONTENT "${inventory}\n" @ONLY)
   add_custom_command(OUTPUT "${output}"
     COMMAND "${MANYFOLD_HOST_RUBY}" "${root}/ruby/bin/manyfold" "${source}" "${output}"
-    DEPENDS ${inputs} ${compiler_inputs} "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
+    DEPENDS "${output}.inputs" ${inputs} ${compiler_inputs} "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
     VERBATIM)
   add_custom_target("${MF_TARGET}_cook" DEPENDS "${output}")
   add_library("${MF_TARGET}" INTERFACE)
