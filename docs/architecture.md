@@ -4,7 +4,7 @@
 
 The Ruby frontend lowers declarations to a typed, versioned asset graph. A logical ID is a (namespace, kind, name) tuple; a recipe fingerprint identifies inputs and tool versions; an artifact digest identifies actual output bytes. These are separate concepts. References must resolve and dependency cycles are errors. Game-specific declarations belong to consumer extensions, not the generic compiler.
 
-An authored procedural asset has a Ruby declaration and, when painted artwork is needed, an XCF companion. XCF layers carry stable names; operations and variant recipes live in Ruby. A canonical mask is applied after composition; notes never export. Imported meshes are explicit source exceptions. Generated OBJ, PNG, Ozz and atlas files remain in the build tree.
+An asset directory owns one authoritative asset.rb and arbitrary independent artwork inputs (PNG, XCF, or other supported formats). XCF is optional; never consolidate artwork solely to satisfy a file-count convention. XCF layers carry stable names; operations and variant recipes live in Ruby. A canonical mask is applied after composition; notes never export. Imported meshes are explicit source exceptions. Generated OBJ, PNG, Ozz and atlas files remain in the build tree.
 
 ## Boundaries
 
@@ -30,3 +30,7 @@ An authored procedural asset has a Ruby declaration and, when painted artwork is
 ## Required regression gates
 
 Deterministic manifests; missing references; cycles; duplicate IDs; no-op builds; source additions/removals; missing generated artifacts; parallel builds; host/target separation; parity with existing Fairlanes assets. GitLab CI only. Never commit generated artifacts.
+
+## Platform and workbench
+
+Linux-only authoring and build host; Linux and Android runtime targets. No Windows support. The optional workbench consumes the same compiler API as CMake. Editor adapters launch GIMP/Krita externally initially; embedding is optional and compositor-dependent. Linux inotify watches directory changes, including atomic saves, and emits invalidation events. The compiler resolves dependencies; successful artifact publication drives preview updates. No editor dependency in the runtime.
