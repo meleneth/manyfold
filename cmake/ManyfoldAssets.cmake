@@ -35,9 +35,22 @@ function(manyfold_add_library)
     COMMAND "${MANYFOLD_HOST_RUBY}" "${root}/ruby/bin/manyfold" "${source}" "${output}" "${bundle}" ${compiler_args}
     DEPENDS ${compiler_dependencies} "${output}.inputs" ${inputs} ${compiler_inputs} "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
     VERBATIM)
-  add_custom_target("${MF_TARGET}_cook" DEPENDS "${output}" "${bundle}")
+  if(NOT MF_TARGET MATCHES "^[a-z][a-z0-9_]*$")
+    message(FATAL_ERROR "Manyfold library target must be a lowercase C++ identifier")
+  endif()
+  set(index "${CMAKE_CURRENT_BINARY_DIR}/manyfold/${MF_TARGET}/${MF_TARGET}/index.hpp")
+  add_custom_command(OUTPUT "${index}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/manyfold/${MF_TARGET}/${MF_TARGET}"
+    COMMAND "${MANYFOLD_HOST_RUBY}" "${root}/ruby/bin/manyfold-index" "${output}" "${index}" "${MF_TARGET}"
+    DEPENDS "${output}" "${root}/ruby/bin/manyfold-index" "${root}/ruby/lib/manyfold/index_writer.rb" VERBATIM)
+  add_custom_target("${MF_TARGET}_cook" DEPENDS "${output}" "${bundle}" "${index}")
   add_library("${MF_TARGET}" INTERFACE)
   add_dependencies("${MF_TARGET}" "${MF_TARGET}_cook")
+  target_include_directories("${MF_TARGET}" INTERFACE "${root}/runtime/include" "${CMAKE_CURRENT_BINARY_DIR}/manyfold/${MF_TARGET}")
+  if(CMAKE_CXX_COMPILER_LOADED)
+    target_compile_features("${MF_TARGET}" INTERFACE cxx_std_20)
+  endif()
+  set_property(TARGET "${MF_TARGET}" PROPERTY MANYFOLD_INDEX "${index}")
   set_property(TARGET "${MF_TARGET}" PROPERTY MANYFOLD_BUNDLE "${bundle}")
   set_property(TARGET "${MF_TARGET}" PROPERTY MANYFOLD_MANIFEST "${output}")
 endfunction()

@@ -1,0 +1,13 @@
+#!/usr/bin/env ruby
+require "json"
+require "tempfile"
+require_relative "../lib/manyfold/index_writer"
+abort "usage: manyfold-index MANIFEST OUTPUT NAMESPACE" unless ARGV.size == 3
+input, output, namespace = ARGV
+manifest = JSON.parse(File.read(input), symbolize_names: true)
+data = Manyfold::IndexWriter.generate(manifest, namespace)
+Tempfile.create(["index", ".tmp"], File.dirname(output)) do |file|
+  file.write(data)
+  file.close
+  File.rename(file.path, output)
+end

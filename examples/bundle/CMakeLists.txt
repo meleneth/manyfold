@@ -1,0 +1,8 @@
+cmake_minimum_required(VERSION 3.24)
+project(ManyfoldBundleExample LANGUAGES CXX)
+add_subdirectory(../.. manyfold-sdk)
+manyfold_add_library(TARGET game_assets SOURCE_DIR assets)
+add_executable(bundle_example main.cpp)
+target_link_libraries(bundle_example PRIVATE game_assets)
+get_target_property(bundle game_assets MANYFOLD_BUNDLE)
+manyfold_embed(TARGET bundle_example INPUT "${bundle}" NAME asset_bytes PRODUCER game_assets_cook)
