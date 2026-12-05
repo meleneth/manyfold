@@ -24,12 +24,14 @@ function(manyfold_add_library)
   set(output "${CMAKE_CURRENT_BINARY_DIR}/manyfold/${MF_TARGET}/manifest.json")
   string(JOIN "\n" inventory ${inputs} ${compiler_inputs})
   file(CONFIGURE OUTPUT "${output}.inputs" CONTENT "${inventory}\n" @ONLY)
-  add_custom_command(OUTPUT "${output}"
-    COMMAND "${MANYFOLD_HOST_RUBY}" "${root}/ruby/bin/manyfold" "${source}" "${output}"
+  set(bundle "${CMAKE_CURRENT_BINARY_DIR}/manyfold/${MF_TARGET}/assets.mfdb")
+  add_custom_command(OUTPUT "${output}" "${bundle}"
+    COMMAND "${MANYFOLD_HOST_RUBY}" "${root}/ruby/bin/manyfold" "${source}" "${output}" "${bundle}"
     DEPENDS "${output}.inputs" ${inputs} ${compiler_inputs} "${CMAKE_CURRENT_FUNCTION_LIST_FILE}"
     VERBATIM)
-  add_custom_target("${MF_TARGET}_cook" DEPENDS "${output}")
+  add_custom_target("${MF_TARGET}_cook" DEPENDS "${output}" "${bundle}")
   add_library("${MF_TARGET}" INTERFACE)
   add_dependencies("${MF_TARGET}" "${MF_TARGET}_cook")
+  set_property(TARGET "${MF_TARGET}" PROPERTY MANYFOLD_BUNDLE "${bundle}")
   set_property(TARGET "${MF_TARGET}" PROPERTY MANYFOLD_MANIFEST "${output}")
 endfunction()

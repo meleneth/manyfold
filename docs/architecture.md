@@ -16,7 +16,7 @@ An asset directory owns one authoritative asset.rb and arbitrary independent art
 
 ## Public integration target
 
-`manyfold_add_library(TARGET game_assets SOURCE_DIR assets)` is the intended entry point. The initial implementation emits a validated graph manifest only; cooking and generated C++ IDs are subsequent milestones. Support add_subdirectory/FetchContent and installed CONFIG packages without changing the consumer API. Namespace asset IDs across libraries before enabling library dependencies.
+`manyfold_add_library(TARGET game_assets SOURCE_DIR assets)` is the intended entry point. The initial implementation emits a validated manifest and fixed-output development bundle for source-backed OBJ meshes and PNG textures. Animation integration, runtime decoding and generated C++ IDs are subsequent milestones. Support add_subdirectory/FetchContent and installed CONFIG packages without changing the consumer API. Namespace asset IDs across libraries before enabling library dependencies.
 
 ## Migration
 
@@ -38,3 +38,5 @@ Linux-only authoring and build host; Linux and Android runtime targets. No Windo
 ## Storage and residency
 
 Cooked artifacts have logical identities independent of their physical storage. Embedded C++ data remains the initial packaging backend; external packs and append-only release generations must be replaceable without changing resource consumers. Asset sets declare transitive dependencies; the compiler emits deterministic closures. Availability, CPU decoding and GPU residency are separate responsibilities. Runtime leases and event-driven loading are future work, not implemented by the graph manifest. Multiple atlas pages must remain possible. The workbench is not required to cook assets.
+
+See [deferred goals](future.md) for scope deliberately excluded from the initial migration.

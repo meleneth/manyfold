@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 require "json"
+require "pathname"
 require_relative "manyfold/mesh"
 require_relative "manyfold/animation"
 
@@ -10,14 +11,36 @@ module Manyfold
     ID = /\A[a-z][a-z0-9_]*:[a-z][a-z0-9_]*\z/
     def initialize
       @nodes = {}
+      @sources = {}
     end
 
-    def asset(kind, name, depends_on: [])
+    def asset(kind, name, depends_on: [], source: nil)
       id = "#{kind}:#{name}"
       raise Error, "invalid asset ID: #{id}" unless ID.match?(id)
       raise Error, "duplicate asset: #{id}" if @nodes.key?(id)
       deps = depends_on.map(&:to_s).uniq.sort
       @nodes[id] = deps.freeze
+      @sources[id] = resolve_source(source) if source
+    end
+
+    attr_reader :sources
+
+    def evaluate(path, root)
+      @directory = File.dirname(path)
+      @root = root
+      instance_eval(File.read(path), path, 1)
+    ensure
+      @directory = @root = nil
+    end
+
+    def resolve_source(source)
+      raise Error, "source requires an asset directory" unless @directory
+      raise Error, "source must be relative" if Pathname.new(source).absolute?
+      path = File.realpath(File.join(@directory, source))
+      raise Error, "source escapes asset tree: #{source}" unless path.start_with?(@root + File::SEPARATOR) && File.file?(path)
+      path
+    rescue Errno::ENOENT, Errno::ENOTDIR
+      raise Error, "missing source: #{source}"
     end
 
     def asset_set(name, includes: [])
@@ -52,9 +75,10 @@ module Manyfold
   end
 
   def self.load_directory(directory)
+    directory = File.realpath(directory)
     graph = Graph.new
     Dir.glob(File.join(directory, "**", "asset.rb")).sort.each do |path|
-      graph.instance_eval(File.read(path), path, 1)
+      graph.evaluate(path, directory)
     end
     graph
   end

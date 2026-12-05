@@ -4,7 +4,7 @@ A Linux-native declarative asset compilation toolchain for C++ games. Linux and 
 
 ## Current implementation
 
-Graph manifests and asset-set dependency closures; extracted strict OBJ reader, skeleton/clip DSL, rig serializer, native Ozz compiler and deterministic PNG atlas packer. Asset directories contain an asset.rb and independently versioned source artwork. XCF extraction and unified graph cooking are not yet implemented.
+Graph manifests, asset-set dependency closures and a development bundle for source-backed OBJ meshes and PNG textures; extracted strict OBJ reader, skeleton/clip DSL, rig serializer, native Ozz compiler and deterministic PNG atlas packer. Asset directories contain an asset.rb and independently versioned source artwork. XCF extraction, animation integration into the graph cooker and runtime decoding are not yet implemented.
 
 ## CMake integration
 
@@ -15,7 +15,7 @@ manyfold_add_atlas(TARGET game_textures SOURCE_DIR assets/textures NAMESPACE gam
 manyfold_add_animation_archive(TARGET game_rigs DEFINITIONS "${rig_definitions}")
 ```
 
-The atlas target exposes MANYFOLD_ATLAS_PNG and MANYFOLD_ATLAS_HEADER properties; the rig target exposes MANYFOLD_ANIMATION_ARCHIVE. These targets cook files without imposing a runtime storage policy. To embed a cooked binary in an existing C++ target, use manyfold_embed(TARGET game INPUT <path> NAME <identifier> PRODUCER <cook-target>). The caller must link its own Ozz runtime when consuming archives.
+The library target exposes MANYFOLD_BUNDLE and MANYFOLD_MANIFEST. The atlas target exposes MANYFOLD_ATLAS_PNG and MANYFOLD_ATLAS_HEADER properties; the rig target exposes MANYFOLD_ANIMATION_ARCHIVE. These targets cook files without imposing a runtime storage policy. To embed a cooked binary in an existing C++ target, use manyfold_embed(TARGET game INPUT <path> NAME <identifier> PRODUCER <cook-target>). The caller must link its own Ozz runtime when consuming archives.
 
 Ruby import paths: ruby/lib/manyfold/mesh.rb, animation.rb, rig_writer.rb, atlas.rb. Legacy Fairlanes rig signatures and archive magic are supported for migration. The atlas accepts NO_DILATE_PREFIX to preserve effects-specific alpha semantics. Consumer-specific model composition and combat action coverage remain in the game.
 
@@ -28,4 +28,4 @@ cmake -S examples/minimal -B build-example -G Ninja
 cmake --build build-example
 ```
 
-See [architecture](docs/architecture.md) and [migration](docs/migration.md). GitLab CI only.
+See [architecture](docs/architecture.md) and [migration](docs/migration.md) and [deferred goals](docs/future.md). GitLab CI only.
