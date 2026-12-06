@@ -12,31 +12,32 @@ module Manyfold
   module Bundle
     module_function
 
-    def compile_rig(graph, name, compiler)
+    def compile_rig(graph, id, selected, compiler)
       Dir.mktmpdir("manyfold-rig") do |dir|
         input = File.join(dir, "rig.txt")
         output = File.join(dir, "rig.ozz")
-        File.write(input, RigWriter.generate_rigs({name => graph.rigs.fetch(name)}, graph.clips))
-        raise Error, "animation compiler failed for #{name}" unless system(compiler, input, output)
+        rig = graph.rigs.fetch(id)
+        File.write(input, RigWriter.generate_rigs({ rig.first => rig }, graph.clips_for(id, selected)))
+        raise Error, "animation compiler failed for #{id}" unless system(compiler, input, output)
         File.binread(output)
       end
     end
 
     def cook(graph, animation_compiler: nil)
       manifest = graph.manifest
+      selected = manifest[:assets].map { |node| node.fetch(:id) }
       payload = "".b
       locations = {}
       manifest[:assets].each do |node|
         id = node.fetch(:id)
         source = graph.sources[id]
-        rig_name = id.start_with?('rig:') ? id.delete_prefix('rig:').to_sym : nil
-        rig = graph.rigs[rig_name]
+        rig = graph.rigs[id]
         next unless source || rig
         kind = id.split(":", 2).first
         bytes, format = case kind
                         when "rig"
                           raise Error, "rig requires native animation compiler" unless animation_compiler
-                          [compile_rig(graph, rig_name, animation_compiler), "ozz_rig_v1"]
+                          [compile_rig(graph, id, selected, animation_compiler), "ozz_rig_v1"]
                         when "mesh"
                           raise Error, "expected OBJ: #{source}" unless File.extname(source) == ".obj"
                           mesh = MeshCompiler.new(File.dirname(source)).read(File.basename(source, ".obj"))

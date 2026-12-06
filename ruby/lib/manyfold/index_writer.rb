@@ -17,9 +17,17 @@ module Manyfold
       lines << "}};"
       entries.group_by { |n| n[:id].split(":").first }.sort.each do |kind, nodes|
         lines << "namespace #{kind} {"
-        nodes.each do |node|
-          name = node[:id].split(":").last
-          lines << "inline constexpr manyfold::AssetId<manyfold::Format::#{node[:artifact][:format]}> id_#{name}{#{node[:id].dump}};"
+        nodes.group_by do |node|
+          owner, local = node[:id].split(":", 2).last.split("/", 2)
+          owner if local
+        end.each do |package, group|
+          lines << "namespace package_#{package} {" if package
+          group.each do |node|
+            path = node[:id].split(":", 2).last
+            name = package ? path.split("/", 2).last.gsub("_", "_u").gsub("/", "_s") : path
+            lines << "inline constexpr manyfold::AssetId<manyfold::Format::#{node[:artifact][:format]}> id_#{name}{#{node[:id].dump}};"
+          end
+          lines << "}" if package
         end
         lines << "}"
       end

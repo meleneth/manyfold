@@ -1,33 +1,79 @@
 #!/usr/bin/env ruby
 # frozen_string_literal: true
 require_relative "../lib/manyfold/bundle"
+require_relative "../lib/manyfold/repositories"
 require "fileutils"
+require "optparse"
 require "tempfile"
 
-abort "usage: manyfold SOURCE_DIR MANIFEST [BUNDLE [ANIMATION_COMPILER]]" unless (2..4).cover?(ARGV.length)
-source, output, bundle_path, compiler = ARGV
-begin
-  raise Manyfold::Error, "missing source directory" unless File.directory?(source)
-  graph = Manyfold.load_directory(source)
+def write_output(path, data)
+  FileUtils.mkdir_p(File.dirname(path))
+  Tempfile.create(["manyfold", ".tmp"], File.dirname(path)) do |file|
+    file.binmode
+    file.write(data)
+    file.close
+    File.rename(file.path, path)
+  end
+end
+
+def cook(graph, output, bundle_path, compiler)
   if bundle_path
     bundle, manifest = Manyfold::Bundle.cook(graph, animation_compiler: compiler)
-    FileUtils.mkdir_p(File.dirname(bundle_path))
-    Tempfile.create(["bundle", ".tmp"], File.dirname(bundle_path)) do |file|
-      file.binmode
-      file.write(bundle)
-      file.close
-      File.rename(file.path, bundle_path)
-    end
+    write_output(bundle_path, bundle)
   else
     manifest = graph.manifest
   end
-  data = JSON.pretty_generate(manifest) + "\n"
-  FileUtils.mkdir_p(File.dirname(output))
-  Tempfile.create(["manifest", ".tmp"], File.dirname(output)) do |file|
-    file.write(data)
-    file.close
-    File.rename(file.path, output)
+  write_output(output, JSON.pretty_generate(manifest) + "\n")
+end
+
+begin
+  file = "Manyfoldfile"
+  reproducible = ENV["MANYFOLD_REPRODUCIBLE"] == "1"
+  OptionParser.new do |options|
+    options.on("--manifest PATH") { |value| file = value }
+    options.on("--reproducible") { reproducible = true }
+  end.order!(ARGV)
+  command, *args = ARGV
+  if %w[install update override list inspect check roots cook].include?(command)
+    repositories = Manyfold::Repositories.new(file)
+    count = { "install" => 0..0, "update" => 1..1, "override" => 1..2, "list" => 0..0,
+              "inspect" => 1..1, "check" => 0..0, "roots" => 0..0, "cook" => 1..3 }.fetch(command)
+    raise Manyfold::Error, "wrong number of arguments for manyfold #{command}" unless count.cover?(args.size)
+
+    case command
+    when "install", "update"
+      repositories.install(update: args.first)
+    when "override"
+      repositories.override(args.fetch(0), args[1])
+    else
+      repositories.resolve(reproducible: reproducible)
+      case command
+      when "list"
+        repositories.aliases.sort.each { |name, id| puts "#{name} = #{id}" }
+        repositories.packages.sort.each do |id, package|
+          state = repositories.override_state(package)
+          puts [id, package.revision || "local", state && "override (#{state}) #{package.root}"].compact.join(" ")
+        end
+      when "roots"
+        puts JSON.generate(repositories.packages.values.sort_by(&:id).map do |package|
+          [package.root, File.file?(File.join(package.root, Manyfold::Repositories::CONTRACT))]
+        end)
+      when "inspect"
+        graph = repositories.graph
+        id = graph.find(args.fetch(0), aliases: repositories.aliases)
+        puts JSON.pretty_generate(id: id, closure: graph.closure(id))
+      when "check"
+        repositories.graph.manifest
+      when "cook"
+        cook(repositories.graph, args.fetch(0), args[1], args[2])
+      end
+    end
+  elsif (2..4).cover?(ARGV.size)
+    source, output, bundle_path, compiler = ARGV
+    cook(Manyfold.load_directory(source), output, bundle_path, compiler)
+  else
+    abort "usage: manyfold [--manifest PATH] [--reproducible] install|update|override|list|inspect|check|cook"
   end
-rescue Manyfold::Error => e
+rescue Manyfold::Error, ArgumentError, KeyError, Errno::ENOENT, OptionParser::ParseError => e
   abort e.message
 end
