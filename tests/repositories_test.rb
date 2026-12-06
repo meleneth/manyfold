@@ -140,6 +140,21 @@ class RepositoriesTest < Minitest::Test
     assert_equal bytes, Manyfold::Bundle.cook(resolver.resolve.graph).first
   end
 
+  def test_concurrent_installs_share_complete_revision_checkouts
+    second = File.join(@root, "other_consumer")
+    FileUtils.cp_r(@consumer, second)
+    files = [@manifest, File.join(second, "Manyfoldfile")]
+    cli = File.join(SDK, "ruby/bin/manyfold")
+    processes = files.map { |file| Process.spawn(RbConfig.ruby, cli, "--manifest", file, "install") }
+    processes.each do |pid|
+      _, status = Process.wait2(pid)
+      assert status.success?
+    end
+    assert_equal File.read("#{files.first}.lock"), File.read("#{files.last}.lock")
+    assert_equal Manyfold::Bundle.cook(resolver.resolve.graph).first,
+                 Manyfold::Bundle.cook(Manyfold::Repositories.new(files.last).resolve.graph).first
+  end
+
   def test_cmake_offline_embedded_consumer_and_incremental_inputs
     resolver.install
     resolver.override("a", @a)

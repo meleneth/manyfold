@@ -173,7 +173,7 @@ module Manyfold
       @visiting.push(key)
       package = load_package(root, install, revision: revision, overridden: !!overridden)
       @visiting.pop
-      if locked && revision == locked.fetch("revision") && package.id != locked.fetch("package")
+      if locked && package.id != locked.fetch("package")
         raise Error, "package identity for #{url} changed from #{locked.fetch('package')} to #{package.id}"
       end
       if @reproducible && overridden && override_state(package) != "locked revision"
@@ -263,7 +263,8 @@ module Manyfold
     end
 
     def git(*args, env: {})
-      output, status = Open3.capture2e(env, "git", "-c", "protocol.ext.allow=never", *args)
+      output, status = Open3.capture2e(env, "git", "-c", "protocol.ext.allow=never",
+                                      "-c", "core.autocrlf=false", "-c", "core.eol=lf", *args)
       raise Error, "git #{args.first} failed: #{output.strip}" unless status.success?
       output
     end

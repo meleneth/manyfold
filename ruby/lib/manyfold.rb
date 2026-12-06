@@ -27,7 +27,7 @@ module Manyfold
 
     def initialize
       @nodes, @sources, @rigs, @clips, @models, @skeletons, @pending_clips = {}, {}, {}, {}, {}, {}, {}
-      @exports, @clip_rigs, @clip_names = {}, {}, {}
+      @exports, @clip_rigs, @clip_names, @pending_dependencies = {}, {}, {}, {}
     end
 
     def asset(kind, name, depends_on: [], source: nil)
@@ -35,7 +35,8 @@ module Manyfold
       raise Error, "invalid asset ID: #{kind}:#{name}" unless KIND.match?(kind) && NAME.match?(name)
       id = canonical(kind, name, @package)
       raise Error, "duplicate asset: #{id}" if @nodes.key?(id)
-      @nodes[id] = depends_on.map { |reference| resolve(reference, package: @package, aliases: @aliases || {}) }.uniq.sort
+      @nodes[id] = []
+      @pending_dependencies[id] = [depends_on, @package, @aliases || {}] unless depends_on.empty?
       @sources[id] = resolve_source(source) if source
       id
     end
@@ -135,6 +136,10 @@ module Manyfold
     end
 
     def finish
+      @pending_dependencies.each do |id, (references, package, aliases)|
+        @nodes[id] = references.map { |reference| resolve(reference, package: package, aliases: aliases) }.uniq.sort
+      end
+      @pending_dependencies.clear
       @pending_clips.sort.each do |id, (name, role, rig_id, owner, settings, block)|
         rig = @skeletons.fetch(rig_id) { raise Error, "#{id}: unknown rig #{rig_id}" }
         @clip_names[id] = name

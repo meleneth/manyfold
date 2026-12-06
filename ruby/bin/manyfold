@@ -55,9 +55,14 @@ begin
           puts [id, package.revision || "local", state && "override (#{state}) #{package.root}"].compact.join(" ")
         end
       when "roots"
-        puts JSON.generate(repositories.packages.values.sort_by(&:id).map do |package|
-          [package.root, File.file?(File.join(package.root, Manyfold::Repositories::CONTRACT))]
-        end)
+        packages = repositories.packages.values.sort_by(&:id)
+        roots = packages.map(&:assets)
+        contracts = packages.map { |package| File.join(package.root, Manyfold::Repositories::CONTRACT) }
+        external = repositories.graph.sources.values.uniq.reject do |source|
+          roots.any? { |root| source.start_with?(root + File::SEPARATOR) }
+        end
+        puts JSON.generate(roots: roots, contracts: contracts.select { |path| File.file?(path) },
+                           external: external.sort)
       when "inspect"
         graph = repositories.graph
         id = graph.find(args.fetch(0), aliases: repositories.aliases)
