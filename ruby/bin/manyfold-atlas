@@ -1,10 +1,16 @@
 #!/usr/bin/env ruby
 require_relative "../lib/manyfold/atlas"
 require "fileutils"
+require "json"
+inventory = ARGV.first == "--inventory" && ARGV.shift
 abort "usage: manyfold-atlas ROOT PNG HEADER NAMESPACE [NO_DILATE_PREFIX]" unless (4..5).cover?(ARGV.size)
 root, png, header, namespace, excluded = ARGV
-image, metadata = Manyfold::Atlas.compile(File.expand_path(root), namespace: namespace,
-  dilate_texture: ->(name) { !excluded || !name.start_with?(excluded) })
+options = { namespace: namespace, dilate_texture: ->(name) { !excluded || !name.start_with?(excluded) } }
+image, metadata = if inventory
+  Manyfold::Atlas.compile_sources(JSON.parse(File.read(root)), **options)
+else
+  Manyfold::Atlas.compile(File.expand_path(root), **options)
+end
 [[png, image], [header, metadata]].each do |path, data|
   FileUtils.mkdir_p(File.dirname(path))
   File.binwrite(path, data)

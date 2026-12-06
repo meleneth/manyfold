@@ -35,3 +35,6 @@ cmake --build build-example
 Run `python3 tools/benchmark_embed.py --mib 4` on Linux to compare the former C++ payload generation with direct ELF packaging. The benchmark reports wall time, peak RSS, intermediate file sizes, and final object sizes. It measures the reusable ELF template separately.
 
 See [architecture](docs/architecture.md) and [migration](docs/migration.md) and [deferred goals](docs/future.md). GitLab CI only.
+
+See [Asset repositories](docs/asset-repositories.md) for package creation,
+locked imports, local overrides, and a manifest-driven CMake consumer.

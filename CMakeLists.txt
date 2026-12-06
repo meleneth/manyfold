@@ -11,6 +11,7 @@ if(MANYFOLD_BUILD_TESTS)
   enable_testing()
   find_program(MANYFOLD_TEST_RUBY NAMES ruby REQUIRED NO_CMAKE_FIND_ROOT_PATH)
   add_test(NAME manyfold.graph COMMAND "${MANYFOLD_TEST_RUBY}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/graph_test.rb")
+  add_test(NAME manyfold.repositories COMMAND "${MANYFOLD_TEST_RUBY}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/repositories_test.rb")
   add_test(NAME manyfold.extraction COMMAND "${MANYFOLD_TEST_RUBY}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/extraction_test.rb")
   add_test(NAME manyfold.cooker COMMAND "${MANYFOLD_TEST_RUBY}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/cooker_test.rb")
   add_test(NAME manyfold.bundle COMMAND "${MANYFOLD_TEST_RUBY}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/bundle_test.rb")
@@ -21,7 +22,7 @@ set(manyfold_install_dir "share/Manyfold")
 install(DIRECTORY ruby/ DESTINATION "${manyfold_install_dir}/ruby")
 install(DIRECTORY tools/ DESTINATION "${manyfold_install_dir}/tools")
 install(DIRECTORY runtime/ DESTINATION "${manyfold_install_dir}/runtime")
-install(FILES cmake/ManyfoldAssets.cmake cmake/ManyfoldCook.cmake cmake/ManyfoldEmbed.cmake
+install(FILES cmake/ManyfoldRepositories.cmake cmake/ManyfoldAssets.cmake cmake/ManyfoldCook.cmake cmake/ManyfoldEmbed.cmake
   cmake/ManyfoldElf.cpp DESTINATION "${manyfold_install_dir}")
 configure_package_config_file(cmake/ManyfoldConfig.cmake.in
   "${CMAKE_CURRENT_BINARY_DIR}/ManyfoldConfig.cmake"

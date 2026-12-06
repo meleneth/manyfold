@@ -185,12 +185,17 @@ module Atlas
     raise ArgumentError, 'atlas exceeds maximum dimensions'
   end
 
-  def compile(root, namespace: 'manyfold::atlas', dilate_texture: ->(_name) { true })
+  def compile(root, **options)
+    textures = Dir.glob(File.join(root, '**', '*.png')).to_h do |path|
+      [path.delete_prefix(root + '/').delete_suffix('.png'), path]
+    end
+    compile_sources(textures, **options)
+  end
+
+  def compile_sources(textures, namespace: 'manyfold::atlas', dilate_texture: ->(_name) { true })
     raise ArgumentError, 'invalid C++ namespace' unless namespace.match?(/\A[a-zA-Z_]\w*(?:::[a-zA-Z_]\w*)*\z/)
-    files = Dir.glob(File.join(root, '**', '*.png')).sort
-    raise ArgumentError, 'no atlas textures' if files.empty?
-    images = files.map do |file|
-      name = file.delete_prefix(root + '/').delete_suffix('.png')
+    raise ArgumentError, 'no atlas textures' if textures.empty?
+    images = textures.sort.map do |name, file|
       raise ArgumentError, "invalid texture key #{name}" unless name.match?(/\A[a-z0-9_]+(?:\/[a-z0-9_]+)*\z/)
       w, h, source = decode(File.binread(file))
       source = dilate(w, h, source) if dilate_texture.call(name)

@@ -1,26 +1,34 @@
 include_guard(GLOBAL)
 
 function(manyfold_add_atlas)
-  cmake_parse_arguments(MF "" "TARGET;SOURCE_DIR;NAMESPACE;NO_DILATE_PREFIX" "" ${ARGN})
-  if(MF_UNPARSED_ARGUMENTS OR MF_KEYWORDS_MISSING_VALUES OR NOT MF_TARGET OR NOT MF_SOURCE_DIR OR NOT MF_NAMESPACE)
-    message(FATAL_ERROR "manyfold_add_atlas requires TARGET, SOURCE_DIR and NAMESPACE")
+  cmake_parse_arguments(MF "" "TARGET;SOURCE_DIR;INVENTORY;NAMESPACE;NO_DILATE_PREFIX;PRODUCER" "DEPENDS" ${ARGN})
+  if(MF_UNPARSED_ARGUMENTS OR MF_KEYWORDS_MISSING_VALUES OR NOT MF_TARGET OR NOT MF_NAMESPACE OR
+     (MF_SOURCE_DIR AND MF_INVENTORY) OR (NOT MF_SOURCE_DIR AND NOT MF_INVENTORY))
+    message(FATAL_ERROR "manyfold_add_atlas requires TARGET, NAMESPACE and exactly one of SOURCE_DIR or INVENTORY")
   endif()
   get_filename_component(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}" DIRECTORY)
   if(EXISTS "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/ruby/bin/manyfold-atlas")
     set(root "${CMAKE_CURRENT_FUNCTION_LIST_DIR}")
   endif()
   find_program(MANYFOLD_HOST_RUBY NAMES ruby REQUIRED NO_CMAKE_FIND_ROOT_PATH)
-  get_filename_component(source "${MF_SOURCE_DIR}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
-  file(GLOB_RECURSE textures CONFIGURE_DEPENDS "${source}/*.png")
   set(dir "${CMAKE_CURRENT_BINARY_DIR}/manyfold/${MF_TARGET}")
-  string(JOIN "\n" inventory ${textures})
-  file(CONFIGURE OUTPUT "${dir}/inputs.txt" CONTENT "${inventory}\n" @ONLY)
+  if(MF_INVENTORY)
+    set(atlas_args --inventory "${MF_INVENTORY}")
+    set(atlas_inputs "${MF_INVENTORY}" ${MF_PRODUCER} ${MF_DEPENDS})
+  else()
+    get_filename_component(source "${MF_SOURCE_DIR}" ABSOLUTE BASE_DIR "${CMAKE_CURRENT_SOURCE_DIR}")
+    file(GLOB_RECURSE textures CONFIGURE_DEPENDS "${source}/*.png")
+    string(JOIN "\n" inventory ${textures})
+    file(CONFIGURE OUTPUT "${dir}/inputs.txt" CONTENT "${inventory}\n" @ONLY)
+    set(atlas_args "${source}")
+    set(atlas_inputs "${dir}/inputs.txt" ${textures})
+  endif()
   set(png "${dir}/atlas.png")
   set(header "${dir}/atlas.hpp")
   add_custom_command(OUTPUT "${png}" "${header}"
     COMMAND "${MANYFOLD_HOST_RUBY}" "${root}/ruby/bin/manyfold-atlas"
-      "${source}" "${png}" "${header}" "${MF_NAMESPACE}" ${MF_NO_DILATE_PREFIX}
-    DEPENDS "${dir}/inputs.txt" ${textures} "${root}/ruby/bin/manyfold-atlas" "${root}/ruby/lib/manyfold/atlas.rb"
+      ${atlas_args} "${png}" "${header}" "${MF_NAMESPACE}" ${MF_NO_DILATE_PREFIX}
+    DEPENDS ${atlas_inputs} "${root}/ruby/bin/manyfold-atlas" "${root}/ruby/lib/manyfold/atlas.rb"
     VERBATIM)
   add_custom_target("${MF_TARGET}" DEPENDS "${png}" "${header}")
   set_property(TARGET "${MF_TARGET}" PROPERTY MANYFOLD_ATLAS_PNG "${png}")

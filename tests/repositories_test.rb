@@ -1,0 +1,251 @@
+# frozen_string_literal: true
+require "minitest/autorun"
+require "open3"
+require_relative "../ruby/lib/manyfold/bundle"
+require_relative "../ruby/lib/manyfold/repositories"
+
+class RepositoriesTest < Minitest::Test
+  SDK = File.expand_path("..", __dir__)
+
+  def setup
+    @root = Dir.mktmpdir("manyfold-repositories")
+    @old_cache = ENV["MANYFOLD_CACHE"]
+    ENV["MANYFOLD_CACHE"] = File.join(@root, "cache")
+    @consumer = File.join(@root, "consumer")
+    @manifest = File.join(@consumer, "Manyfoldfile")
+    @a = package("animals", exports: %w[mesh:body model:mouse])
+    @b = package("props", exports: %w[mesh:body mesh:spare model:tree], dependencies: {
+      "animals" => { "git" => @a, "ref" => "main" }
+    })
+    declaration(@a, <<~DSL)
+      asset :mesh, :body, source: "body.obj"
+      model :mouse do
+        part :body, mesh: :body
+      end
+    DSL
+    declaration(@b, <<~DSL)
+      asset :mesh, :body, source: "body.obj"
+      asset :mesh, :spare, source: "body.obj"
+      asset :model, :tree, depends_on: ["mesh:body", "animals:mouse"]
+    DSL
+    write(File.join(@a, "assets/body.obj"), triangle(1))
+    write(File.join(@b, "assets/body.obj"), triangle(2))
+    @first = commit(@a)
+    commit(@b)
+    consumer
+  end
+
+  def teardown
+    ENV["MANYFOLD_CACHE"] = @old_cache
+    FileUtils.remove_entry(@root)
+  end
+
+  def test_locked_offline_selection_and_revision_update
+    resolver.install
+    bytes, initial = Manyfold::Bundle.cook(resolver.resolve.graph)
+    ids = initial[:assets].map { |entry| entry[:id] }
+    assert_includes ids, "mesh:animals/body"
+    assert_includes ids, "mesh:props/body"
+    assert_includes ids, "texture:game/paint"
+    refute_includes ids, "mesh:props/spare"
+    write(File.join(@a, "assets/body.obj"), triangle(4))
+    second = commit(@a)
+    resolver.install
+    assert_equal bytes, Manyfold::Bundle.cook(resolver.resolve.graph).first
+    assert_includes File.read("#{@manifest}.lock"), @first
+    resolver.install(update: "a")
+    advanced = Manyfold::Bundle.cook(resolver.resolve.graph).first
+    refute_equal bytes, advanced
+    assert_includes File.read("#{@manifest}.lock"), second
+    File.rename(@a, "#{@a}-offline")
+    File.rename(@b, "#{@b}-offline")
+    assert_equal advanced, Manyfold::Bundle.cook(resolver.resolve.graph).first
+    cache = Dir.glob(File.join(ENV.fetch("MANYFOLD_CACHE"), "*", second)).fetch(0)
+    FileUtils.remove_entry(cache)
+    error = assert_raises(Manyfold::Error) { resolver.resolve }
+    assert_match(/missing cached revision .*run manyfold install/, error.message)
+  end
+
+  def test_canonical_identity_is_independent_of_alias_order_and_checkout
+    resolver.install
+    initial = resolver.resolve.graph.manifest
+    consumer(reverse: true)
+    assert_equal initial, resolver.resolve.graph.manifest
+    consumer(animal_alias: "critters")
+    assert_equal initial, resolver.resolve.graph.manifest
+    moved = File.join(@root, "another_checkout")
+    FileUtils.cp_r(@consumer, moved)
+    assert_equal initial, Manyfold::Repositories.new(File.join(moved, "Manyfoldfile")).resolve.graph.manifest
+  end
+
+  def test_transitive_sources_are_locked_and_private_to_the_importer
+    consumer(include_animals: false)
+    resolver.install
+    rs = resolver.resolve
+    assert_equal %w[animals game props], rs.packages.keys.sort
+    assert_equal 2, JSON.parse(File.read(rs.lockfile)).fetch("repositories").size
+    assert_includes rs.graph.manifest[:assets].map { |entry| entry[:id] }, "model:animals/mouse"
+    declaration(@consumer, 'asset_set :level, includes: ["mesh:animals:body"]')
+    error = assert_raises(Manyfold::Error) { resolver.resolve.graph }
+    assert_match(/unknown dependency alias animals/, error.message)
+  end
+
+  def test_duplicate_alias_package_and_ambiguous_name
+    write(@manifest, 'source :a, path: "assets"; source :a, path: "other"')
+    assert_match(/duplicate source alias/, assert_raises(Manyfold::Error) { resolver }.message)
+    consumer
+    other = File.join(@root, "second-animals")
+    git(@root, "clone", "--quiet", @a, other)
+    File.open(@manifest, "a") { |file| file.puts "source :other, git: #{other.dump}, ref: 'main'" }
+    assert_match(/duplicate canonical package identity/, assert_raises(Manyfold::Error) { resolver.install }.message)
+    consumer
+    declaration(@a, 'asset :mesh, :body; asset :model, :mouse; asset :model, :body')
+    package_metadata(@a) { |config| config["exports"] << "model:body" }
+    commit(@a)
+    resolver.install
+    rs = resolver.resolve
+    assert_match(/ambiguous asset/, assert_raises(Manyfold::Error) { rs.graph.find("a:body", aliases: rs.aliases) }.message)
+  end
+
+  def test_missing_reference_asset_cycle_repository_cycle_and_escaping_path
+    declaration(@a, 'asset :mesh, :body; asset :model, :mouse, depends_on: ["mesh:ghost"]')
+    commit(@a)
+    resolver.install
+    assert_match(/missing asset: mesh:animals\/ghost/, assert_raises(Manyfold::Error) { resolver.resolve.graph.manifest }.message)
+    resolver.override("a", @a)
+    declaration(@a, 'asset :mesh, :body, depends_on: ["model:mouse"]; asset :model, :mouse, depends_on: ["mesh:body"]')
+    assert_match(/dependency cycle:.*animals\/body.*animals\/mouse/, assert_raises(Manyfold::Error) { resolver.resolve.graph.manifest }.message)
+    File.symlink(File.join(@b, "assets/body.obj"), File.join(@a, "assets/outside.obj"))
+    declaration(@a, 'asset :mesh, :body, source: "outside.obj"; asset :model, :mouse')
+    assert_match(/path escapes asset tree/, assert_raises(Manyfold::Error) { resolver.resolve.graph }.message)
+    package_metadata(@a) { |config| config["dependencies"] = { "props" => { "git" => @b, "ref" => "main" } } }
+    commit(@a)
+    assert_match(/repository dependency cycle/, assert_raises(Manyfold::Error) { resolver.install(update: "a") }.message)
+  end
+
+  def test_override_changes_artwork_without_touching_lock
+    resolver.install
+    bytes = Manyfold::Bundle.cook(resolver.resolve.graph).first
+    lock = File.read("#{@manifest}.lock")
+    resolver.override("a", @a)
+    assert_equal "locked revision", resolver.resolve.override_state(resolver.resolve.packages.fetch("animals"))
+    assert_equal bytes, Manyfold::Bundle.cook(resolver.resolve(reproducible: true).graph).first
+    write(File.join(@a, "assets/body.obj"), triangle(8))
+    rs = resolver.resolve
+    assert_equal "dirty", rs.override_state(rs.packages.fetch("animals"))
+    refute_equal bytes, Manyfold::Bundle.cook(rs.graph).first
+    assert_match(/non-reproducible override/, assert_raises(Manyfold::Error) { resolver.resolve(reproducible: true) }.message)
+    assert_equal lock, File.read("#{@manifest}.lock")
+    resolver.override("a", nil)
+    assert_equal bytes, Manyfold::Bundle.cook(resolver.resolve.graph).first
+  end
+
+  def test_cmake_offline_embedded_consumer_and_incremental_inputs
+    resolver.install
+    resolver.override("a", @a)
+    File.rename(@b, "#{@b}-offline")
+    write(File.join(@consumer, "CMakeLists.txt"), <<~CMAKE)
+      cmake_minimum_required(VERSION 3.24)
+      project(ManyfoldRepositoriesFixture LANGUAGES CXX)
+      add_subdirectory("#{SDK}" manyfold-sdk)
+      manyfold_add_library(TARGET game_assets MANIFEST Manyfoldfile)
+      add_executable(fixture main.cpp)
+      target_link_libraries(fixture PRIVATE game_assets)
+      get_target_property(bundle game_assets MANYFOLD_BUNDLE)
+      manyfold_embed(TARGET fixture INPUT "${bundle}" NAME payload PRODUCER game_assets_cook)
+    CMAKE
+    write(File.join(@consumer, "main.cpp"), <<~CPP)
+      #include "game_assets/index.hpp"
+      #include "payload.hpp"
+      int main() {
+        namespace assets = manyfold::generated::game_assets;
+        manyfold::Bundle bundle(std::as_bytes(std::span(payload)), assets::index, assets::manifest);
+        return !(bundle.resolve(assets::mesh::package_animals::id_body).bytes().size() == 96 &&
+                 bundle.resolve(assets::mesh::package_props::id_body).bytes().size() == 96 &&
+                 bundle.resolve(assets::texture::package_game::id_paint).bytes().size() == 12);
+      }
+    CPP
+    build = File.join(@root, "build")
+    run_cmd("cmake", "-S", @consumer, "-B", build, "-G", "Ninja", "-DMANYFOLD_BUILD_TESTS=OFF")
+    run_cmd("cmake", "--build", build)
+    run_cmd(File.join(build, "fixture"))
+    bundle = File.join(build, "manyfold/game_assets/assets.mfdb")
+    initial = File.binread(bundle)
+    before = File.mtime(bundle)
+    run_cmd("cmake", "--build", build)
+    assert_equal before, File.mtime(bundle)
+    write(File.join(@a, "assets/body.obj"), triangle(7))
+    run_cmd("cmake", "--build", build)
+    refute_equal initial, File.binread(bundle)
+    added = File.join(@consumer, "assets/addition/asset.rb")
+    write(added, 'asset :model, :temporary')
+    run_cmd("cmake", "--build", build)
+    before = File.mtime(bundle)
+    File.rename(File.dirname(added), File.join(@consumer, "assets/renamed"))
+    run_cmd("cmake", "--build", build)
+    assert_operator File.mtime(bundle), :>, before
+    FileUtils.remove_entry(File.join(@consumer, "assets/renamed"))
+    before = File.mtime(bundle)
+    run_cmd("cmake", "--build", build)
+    assert_operator File.mtime(bundle), :>, before
+    run_cmd(File.join(build, "fixture"))
+  end
+
+  private
+
+  def consumer(reverse: false, animal_alias: "a", include_animals: true)
+    sources = ["source :local, path: 'assets', package: :game", "source :b, git: #{@b.dump}, ref: 'main'"]
+    sources << "source :#{animal_alias}, git: #{@a.dump}, ref: 'main'" if include_animals
+    sources.reverse! if reverse
+    write(@manifest, (sources + ['select "local:level"']).join("\n") + "\n")
+    declaration(@consumer, <<~DSL)
+      asset :texture, :paint, source: "paint.png"
+      asset_set :level, includes: ["b:tree", "texture:paint"]
+    DSL
+    write(File.join(@consumer, "assets/paint.png"), Manyfold::Atlas.encode(1, 1, "\x01\x02\x03\xff".b))
+  end
+
+  def resolver = Manyfold::Repositories.new(@manifest)
+
+  def package(id, exports:, dependencies: {})
+    dir = File.join(@root, id)
+    git(@root, "init", "--quiet", "-b", "main", dir)
+    write(File.join(dir, "ManyfoldPackage.json"), JSON.generate(version: 1, id: id, assets: "assets",
+          exports: exports, dependencies: dependencies, license: "LICENSE", provenance: "README"))
+    write(File.join(dir, "LICENSE"), "Test fixture\n")
+    write(File.join(dir, "README"), "Generated by test\n")
+    dir
+  end
+
+  def package_metadata(dir)
+    path = File.join(dir, "ManyfoldPackage.json")
+    config = JSON.parse(File.read(path))
+    yield config
+    write(path, JSON.generate(config))
+  end
+
+  def declaration(dir, source) = write(File.join(dir, "assets/asset.rb"), source)
+
+  def triangle(size)
+    "v 0 0 0\nv #{size} 0 0\nv 0 1 0\nvt 0 0\nvt 1 0\nvt 0 1\nf 1/1 2/2 3/3\n"
+  end
+
+  def write(path, bytes)
+    FileUtils.mkdir_p(File.dirname(path))
+    File.binwrite(path, bytes)
+  end
+
+  def commit(dir)
+    git(dir, "add", "--all")
+    git(dir, "-c", "user.email=test@example.invalid", "-c", "user.name=Manyfold", "commit", "--quiet", "-m", "Fixture")
+    git(dir, "rev-parse", "HEAD").strip
+  end
+
+  def git(dir, *args) = run_cmd("git", "-C", dir, *args)
+
+  def run_cmd(*args)
+    output, status = Open3.capture2e(*args)
+    assert status.success?, "#{args.join(' ')} failed:\n#{output}"
+    output
+  end
+end
