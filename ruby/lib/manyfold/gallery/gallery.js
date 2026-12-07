@@ -1,4 +1,5 @@
 import {decodeBundle, previewModel, previewTexture} from "./renderer.js";
+import {playbackControls,partControls,axisOverlay} from "./inspector.js";
 const byId = id => document.getElementById(id);
 const ui = Object.fromEntries(["status", "search", "package", "kind", "assets", "detail"].map(id => [id, byId(id)]));
 let catalog, selected, bundlePromise, cleanup;
@@ -44,17 +45,13 @@ async function inspect(id) {
     } else {
       const rig = catalog.rigs?.[asset.model?.rig];
       const playback = {};
+      axisOverlay(canvas,playback);
       cleanup = previewModel(canvas,bundle,asset,rig,playback);
-      if(rig?.clips.length){
-        const select=document.createElement("select");
-        select.append(new Option("Rest pose",""),...rig.clips.map((clip,i)=>new Option(clip.name,String(i))));
-        select.setAttribute("aria-label","Animation clip");
-        select.onchange=()=>{playback.clip=select.value===""?null:rig.clips[Number(select.value)];playback.start=performance.now();};
-        ui.detail.insertBefore(select,canvas);
-      }
+      if(rig?.clips.length)ui.detail.prepend(playbackControls(rig,playback));
+      if(asset.model?.parts.length)ui.detail.append(partControls(asset,rig,playback));
       status.textContent = "Rest pose · drag to orbit · scroll to zoom";
     }
-  } catch(e) {if(revision === selectionRevision){canvas.remove();status.textContent = e.message;}}
+  } catch(e) {if(revision === selectionRevision){(canvas.closest(".preview-wrap")??canvas).remove();status.textContent = e.message;}}
 }
 function render() {
   const query = ui.search.value.toLowerCase();

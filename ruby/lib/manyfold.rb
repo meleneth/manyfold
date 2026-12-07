@@ -23,11 +23,12 @@ module Manyfold
     NAME = /\A[a-z0-9_]+(?:\/[a-z0-9_]+)*\z/
     ID = /\A[a-z][a-z0-9_]*:[a-z0-9_]+(?:\/[a-z0-9_]+)*\z/
 
-    attr_reader :sources, :rigs, :clips, :models, :skeletons
+    attr_reader :sources, :rigs, :clips, :models, :skeletons, :model_locations
 
     def initialize
       @nodes, @sources, @rigs, @clips, @models, @skeletons, @pending_clips = {}, {}, {}, {}, {}, {}, {}
       @exports, @clip_rigs, @clip_names, @pending_dependencies = {}, {}, {}, {}
+      @model_locations = {}
     end
 
     def asset(kind, name, depends_on: [], source: nil)
@@ -92,12 +93,16 @@ module Manyfold
       id = asset(:model, name)
       @nodes[id] = deps.uniq.sort
       @models[id] = { rig: refs[:rig], parts: parts }
+      @model_locations[id] = definition.locations.transform_values do |path, line|
+        { path: path, line: line }
+      end
     end
 
     class Model
-      attr_reader :rig, :parts
+      attr_reader :rig, :parts, :locations
       def initialize
         @parts = {}
+        @locations = {}
       end
 
       def skeleton(reference)
@@ -108,6 +113,8 @@ module Manyfold
       def part(name, **fields)
         raise Error, "duplicate model part: #{name}" if parts.key?(name)
         parts[name] = fields
+        location = caller_locations(1, 1).first
+        @locations[name] = [location.absolute_path || location.path, location.lineno]
       end
     end
 

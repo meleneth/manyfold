@@ -60,3 +60,5 @@ export function attachment(rig,bind,current,part){
   return mul(mul(current[joint],binding),mesh);
 }
 export function point(m,p){return [0,1,2].map(r=>m[r]*p[0]+m[4+r]*p[1]+m[8+r]*p[2]+m[12+r]);}
+
+export function socketMatrix(rig,current,name){const [joint,local]=rig.sockets[name]??[name,{}];return mul(current[joint],transform(local));}

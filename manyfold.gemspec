@@ -2,7 +2,7 @@
 
 Gem::Specification.new do |spec|
   spec.name = "manyfold"
-  spec.version = "0.1.2"
+  spec.version = "0.1.3"
   spec.authors = ["Manyfold contributors"]
   spec.summary = "Declarative asset compilation for C++ games"
   spec.homepage = "https://github.com/meleneth/manyfold"

@@ -1,4 +1,4 @@
-import {pose, attachment, point, inverse, trs} from "./pose.js";
+import {pose, attachment, point, inverse, trs, socketMatrix} from "./pose.js";
 // Render directly from the cooked MFDB payload, not source artwork.
 export function decodeBundle(buffer) {
   const view = new DataView(buffer);
@@ -31,11 +31,11 @@ export function decodeBundle(buffer) {
   return {assets,mesh,texture};
 }
 export function modelParts(bundle, asset) {
-  if (asset.kind === "mesh") return [{mesh:asset.id}];
+  if (asset.kind === "mesh") return [{mesh:asset.id, name:asset.id}];
   if (!asset.model) throw Error("No model declaration");
   return asset.model.parts.map(([name, part]) => {
     if (!part.mesh) throw Error("Part has no cooked mesh: " + name);
-    return part;
+    return {...part,name};
   });
 }
 export function previewTexture(canvas, image) {
@@ -44,7 +44,11 @@ export function previewTexture(canvas, image) {
 }
 export function previewModel(canvas, bundle, asset, rig, playback = {}) {
   const bind=rig?pose(rig,null,0):null;
-  const matrix=(part,current)=>rig?attachment(rig,bind,current,part):trs(part.at,undefined,part.size);
+  const matrix=(part,current)=>{
+    const edited=playback.edits?.get(part.name);
+    const p=edited?{...part,...edited}:part;
+    return rig?attachment(rig,bind,current,p):trs(p.at,undefined,p.size);
+  };
   const gl = canvas.getContext("webgl2", {alpha:false, antialias:true});
   if (!gl) throw Error("WebGL 2 unavailable");
   const buffers=[], textures=[];
@@ -100,9 +104,11 @@ export function previewModel(canvas, bundle, asset, rig, playback = {}) {
       gl.uniformMatrix3fv(u.rotation,false,[c,b*s,-a*s,0,a,b,s,-b*c,a*c]);
       const r=radius*1.12/zoom;gl.uniform2f(u.extent,r*Math.max(1,w/h),r*Math.max(1,h/w));
       const clip=playback.clip;const elapsed=Math.max(0,(performance.now()-(playback.start??performance.now())))* (clip?.rate??1);
-      const time=clip?(clip.loop?elapsed%clip.duration:Math.min(elapsed,clip.duration)):0;
+      const time=clip?(playback.paused?Math.min(playback.time??0,clip.duration):clip.loop?elapsed%clip.duration:Math.min(elapsed,clip.duration)):0;
+      playback.onTime?.(time);
       const current=rig?pose(rig,clip,time):null;
-      for(const p of parts){const m=matrix(p.part,current),inv=inverse(m);
+      for(const p of parts){if(playback.hidden?.has(p.part.name)||(playback.isolate&&playback.selected!==p.part.name))continue;
+        const m=matrix(p.part,current),inv=inverse(m);
         gl.uniformMatrix4fv(u.model,false,m);
         const n=[inv[0],inv[4],inv[8],inv[1],inv[5],inv[9],inv[2],inv[6],inv[10]];
         // Fairlanes rotates lighting with gallery yaw, not camera pitch.
@@ -111,6 +117,17 @@ export function previewModel(canvas, bundle, asset, rig, playback = {}) {
         gl.bindBuffer(gl.ARRAY_BUFFER,p.b);
         for(const [i,n,offset] of [[0,3,0],[1,2,12],[2,3,20]]){gl.enableVertexAttribArray(i);gl.vertexAttribPointer(i,n,gl.FLOAT,false,32,offset);}
         gl.bindTexture(gl.TEXTURE_2D,p.t);gl.uniform3fv(u.tint,p.tint);gl.drawArrays(gl.TRIANGLES,0,p.count);}
+      if(playback.overlay){
+        const project=p=>{const [x,y,z]=p.map((v,i)=>v-center[i]);return [(c*x+s*z)/(r*Math.max(1,w/h)),(b*s*x+a*y-b*c*z)/(r*Math.max(1,h/w))];};
+        const axes=[];
+        if(rig&&current&&playback.axes){
+          for(const [name,m] of Object.entries(current))axes.push({name,m});
+          for(const name of Object.keys(rig.sockets))axes.push({name,m:socketMatrix(rig,current,name)});
+        }
+        const selected=parts.find(p=>p.part.name===playback.selected);
+        if(selected&&playback.axes)axes.push({name:selected.part.name,m:matrix(selected.part,current)});
+        playback.overlay(axes.map(({name,m})=>({name,origin:project(point(m,[0,0,0])),ends:[0,1,2].map(i=>project(point(m,[0,1,2].map(j=>i===j?radius*.12:0))))})));
+      }
       frame=requestAnimationFrame(draw);
     }
     canvas.onpointerdown=e=>{drag=[e.clientX,e.clientY];canvas.setPointerCapture(e.pointerId);};

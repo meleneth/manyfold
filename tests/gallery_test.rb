@@ -27,10 +27,12 @@ class GalleryTest < Minitest::Test
       catalog = JSON.parse(original)
       assert_equal ["demo"], catalog.fetch("packages").map { |pkg| pkg.fetch("id") }
       assert_includes catalog.fetch("assets").map { |asset| asset.fetch("id") }, "model:demo/wolf"
+      model = catalog.fetch("assets").find { |asset| asset.fetch("id") == "model:demo/wolf" }
+      assert_equal "assets/model/wolf/asset.rb", model.fetch("part_sources").fetch("body").fetch("path")
       bundle = File.binread(File.join(gallery, catalog.fetch("bundle")))
       assert_equal "MFDB", bundle[0, 4]
       assert_equal Digest::SHA256.hexdigest(bundle), File.basename(catalog.fetch("bundle"), ".mfdb")
-      %w[index.html gallery.js gallery.css renderer.js pose.js].each { |name| assert File.file?(File.join(gallery, name)) }
+      %w[index.html gallery.js gallery.css renderer.js pose.js inspector.js].each { |name| assert File.file?(File.join(gallery, name)) }
       before = File.mtime(catalog_path)
       run_cli("gallery", "--build-only", cwd: project)
       assert_equal before, File.mtime(catalog_path)
