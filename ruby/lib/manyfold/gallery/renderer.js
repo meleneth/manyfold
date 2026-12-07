@@ -104,7 +104,7 @@ export function previewModel(canvas, bundle, asset, rig, playback = {}) {
       gl.uniformMatrix3fv(u.rotation,false,[c,b*s,-a*s,0,a,b,s,-b*c,a*c]);
       const r=radius*1.12/zoom;gl.uniform2f(u.extent,r*Math.max(1,w/h),r*Math.max(1,h/w));
       const clip=playback.clip;const elapsed=Math.max(0,(performance.now()-(playback.start??performance.now())))* (clip?.rate??1);
-      const time=clip?(playback.paused?Math.min(playback.time??0,clip.duration):clip.loop?elapsed%clip.duration:Math.min(elapsed,clip.duration)):0;
+      const time=clip?(playback.paused?Math.min(playback.time??0,clip.duration):(clip.loop||playback.repeat)?elapsed%clip.duration:Math.min(elapsed,clip.duration)):0;
       playback.onTime?.(time);
       const current=rig?pose(rig,clip,time):null;
       for(const p of parts){if(playback.hidden?.has(p.part.name)||(playback.isolate&&playback.selected!==p.part.name))continue;

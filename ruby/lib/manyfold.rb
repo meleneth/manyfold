@@ -174,6 +174,10 @@ module Manyfold
       self
     end
 
+    def clip_identity(id)
+      [@clip_rigs.fetch(id), @clip_names.fetch(id)]
+    end
+
     def clips_for(rig, selected = @nodes.keys)
       @clips.each_with_object({}) do |(id, clip), clips|
         next unless selected.include?(id) && @clip_rigs[id] == rig

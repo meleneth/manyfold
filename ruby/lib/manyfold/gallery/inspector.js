@@ -1,5 +1,5 @@
 // Preview edits can be committed through the local, AST-validated source editor.
-export function playbackControls(rig,state) {
+export function playbackControls(rig,state,initialClip=null) {
   const root=document.createElement("fieldset");
   root.className="inspector";
   const select=document.createElement("select");
@@ -11,13 +11,17 @@ export function playbackControls(rig,state) {
   const time=document.createElement("output");
   state.paused=true;state.time=0;
   state.onTime=t=>{if(!state.paused)slider.value=t;time.textContent=Math.round(t)+" ms";};
-  select.onchange=()=>{state.clip=select.value===""?null:rig.clips[Number(select.value)];state.paused=true;state.time=0;slider.value=0;slider.max=state.clip?.duration??0;slider.disabled=!state.clip;play.textContent="Play";};
+  function choose(autoplay){state.clip=select.value===""?null:rig.clips[Number(select.value)];state.paused=!state.clip||!autoplay;state.time=0;state.start=performance.now();slider.value=0;slider.max=state.clip?.duration??0;slider.disabled=!state.clip;play.textContent=state.paused?"Play":"Pause";}
+  select.onchange=()=>choose(true);
   slider.oninput=()=>{state.paused=true;state.time=Number(slider.value);play.textContent="Play";};
-  play.onclick=()=>{if(!state.clip)return;if(state.paused){state.start=performance.now()-state.time/state.clip.rate;state.paused=false;}else{state.time=Number(slider.value);state.paused=true;}play.textContent=state.paused?"Play":"Pause";};
+  play.onclick=()=>{if(!state.clip)return;if(state.paused){if(state.time>=state.clip.duration)state.time=0;state.start=performance.now()-state.time/state.clip.rate;state.paused=false;}else{state.time=Number(slider.value);state.paused=true;}play.textContent=state.paused?"Play":"Pause";};
   const step=d=>{state.paused=true;state.time=Math.max(0,Math.min(state.clip?.duration??0,Number(slider.value)+d*1000/60));slider.value=state.time;play.textContent="Play";};
   const back=document.createElement("button"),next=document.createElement("button");
   back.type=next.type="button";back.textContent="− frame";next.textContent="+ frame";back.onclick=()=>step(-1);next.onclick=()=>step(1);
-  root.append(select,play,back,next,slider,time);return root;
+  const repeatLabel=document.createElement("label"),repeat=document.createElement("input");repeat.type="checkbox";repeat.checked=!!state.repeat;repeat.onchange=()=>{state.repeat=repeat.checked;};repeatLabel.append(repeat,"Repeat preview");
+  root.append(select,play,back,next,slider,time,repeatLabel);
+  if(initialClip){select.value=String(rig.clips.indexOf(initialClip));choose(true);}
+  return root;
 }
 export function partControls(asset,rig,state) {
   const root=document.createElement("fieldset");root.className="inspector";

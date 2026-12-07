@@ -44,6 +44,10 @@ module Manyfold
         kind, qualified = node.fetch(:id).split(":", 2)
         package, name = qualified.split("/", 2)
         entry = node.merge(kind: kind, package: package, name: name)
+        if kind == "animation"
+          rig_id, clip_name = graph.clip_identity(node.fetch(:id))
+          entry[:animation] = { rig: rig_id, clip: clip_name }
+        end
         if kind == "model"
           owner = repositories.packages.fetch(package)
           entry[:part_sources] = graph.model_locations.fetch(node.fetch(:id), {}).transform_values do |location|
