@@ -6,6 +6,31 @@ A Linux-native declarative asset compilation toolchain for C++ games. Linux and 
 
 Graph manifests, asset-set dependency closures and a development bundle for source-backed OBJ meshes and PNG textures; extracted strict OBJ reader, skeleton/clip DSL, rig serializer, native Ozz compiler and deterministic PNG atlas packer. Asset directories contain an asset.rb and independently versioned source artwork. XCF extraction, renderer-specific decoding and resource residency are not yet implemented.
 
+## Install the CLI
+
+From a Manyfold checkout:
+
+```sh
+bundle install
+bundle exec rake install
+```
+
+RubyGems installs the command wrappers for `manyfold`, `manyfold-atlas`, and
+`manyfold-index`. Reinstall after changing the Ruby sources. For live source
+development, run `bundle exec manyfold` from the Manyfold checkout.
+
+From a consuming project with a resolved Manyfold manifest:
+
+```sh
+manyfold gallery
+python3 -m http.server 12333 --bind 127.0.0.1 --directory gallery
+```
+
+Open http://localhost:12333. Projects containing rigs must provide the native
+animation compiler via `--animation-compiler PATH` or
+`MANYFOLD_ANIMATION_COMPILER`. The Ruby gem packages the CLI and gallery resources;
+the native runtime and compiler remain CMake-managed.
+
 ## CMake integration
 
 ```cmake

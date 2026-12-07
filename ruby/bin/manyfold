@@ -32,6 +32,9 @@ begin
   file = nil
   reproducible = ENV["MANYFOLD_REPRODUCIBLE"] == "1"
   OptionParser.new do |options|
+    options.banner = "usage: manyfold [--manifest PATH] [--reproducible] new|generate|gallery|install|update|override|list|inspect|check|cook"
+    options.on("-h", "--help") { puts options; exit }
+    options.on("--version") { puts "manyfold 0.1.0"; exit }
     options.on("--manifest PATH") { |value| file = value }
     options.on("--reproducible") { reproducible = true }
   end.order!(ARGV)
