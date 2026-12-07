@@ -6,6 +6,14 @@ identity is stable across releases and independent of its Git URL, checkout
 location, and the consumer's alias. Choose a globally distinctive lowercase
 identifier and keep it on subsequent tags and branches.
 
+Create a package with `manyfold new PATH [PACKAGE_ID]`. The destination must
+not exist. The default identity is the directory basename with hyphens replaced
+by underscores; supply an explicit identity if necessary. The generator initializes
+Git on `main`, writes the package contract, an empty asset declaration, licensing
+and provenance placeholders, and ignore rules. It does not choose an artwork
+license or create a commit. From the generated directory, `manyfold check` uses
+`ManyfoldPackage.json` automatically when no `Manyfoldfile` exists.
+
 ```json
 {
   "version": 1,

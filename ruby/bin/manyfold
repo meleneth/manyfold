@@ -2,6 +2,7 @@
 # frozen_string_literal: true
 require_relative "../lib/manyfold/bundle"
 require_relative "../lib/manyfold/repositories"
+require_relative "../lib/manyfold/scaffold"
 require "fileutils"
 require "optparse"
 require "tempfile"
@@ -27,14 +28,18 @@ def cook(graph, output, bundle_path, compiler)
 end
 
 begin
-  file = "Manyfoldfile"
+  file = nil
   reproducible = ENV["MANYFOLD_REPRODUCIBLE"] == "1"
   OptionParser.new do |options|
     options.on("--manifest PATH") { |value| file = value }
     options.on("--reproducible") { reproducible = true }
   end.order!(ARGV)
   command, *args = ARGV
-  if %w[install update override list inspect check roots cook].include?(command)
+  file ||= File.file?("Manyfoldfile") ? "Manyfoldfile" : Manyfold::Repositories::CONTRACT
+  if command == "new"
+    raise Manyfold::Error, "usage: manyfold new PATH [PACKAGE_ID]" unless (1..2).cover?(args.size)
+    puts Manyfold::Scaffold.create(args.fetch(0), id: args[1])
+  elsif %w[install update override list inspect check roots cook].include?(command)
     repositories = Manyfold::Repositories.new(file)
     count = { "install" => 0..0, "update" => 1..1, "override" => 1..2, "list" => 0..0,
               "inspect" => 1..1, "check" => 0..0, "roots" => 0..0, "cook" => 1..3 }.fetch(command)
@@ -77,8 +82,8 @@ begin
     source, output, bundle_path, compiler = ARGV
     cook(Manyfold.load_directory(source), output, bundle_path, compiler)
   else
-    abort "usage: manyfold [--manifest PATH] [--reproducible] install|update|override|list|inspect|check|cook"
+    abort "usage: manyfold [--manifest PATH] [--reproducible] new|install|update|override|list|inspect|check|cook"
   end
-rescue Manyfold::Error, ArgumentError, KeyError, Errno::ENOENT, OptionParser::ParseError => e
+rescue Manyfold::Error, ArgumentError, KeyError, Errno::ENOENT, Errno::EEXIST, OptionParser::ParseError => e
   abort e.message
 end
