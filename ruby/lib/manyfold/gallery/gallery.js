@@ -1,6 +1,8 @@
+import {decodeBundle, previewModel, previewTexture} from "./renderer.js";
 const byId = id => document.getElementById(id);
 const ui = Object.fromEntries(["status", "search", "package", "kind", "assets", "detail"].map(id => [id, byId(id)]));
-let catalog, selected;
+let catalog, selected, bundlePromise, cleanup;
+let selectionRevision = 0;
 function element(tag, value) {
   const node = document.createElement(tag);
   node.textContent = value;
@@ -11,7 +13,9 @@ function options(control, values, label) {
   control.replaceChildren(new Option(label, ""), ...values.map(value => new Option(value, value)));
   if (values.includes(previous)) control.value = previous;
 }
-function inspect(id) {
+async function inspect(id) {
+  const revision = ++selectionRevision;
+  cleanup?.(); cleanup = undefined;
   selected = id;
   const asset = catalog.assets.find(asset => asset.id === id);
   ui.detail.replaceChildren(element("h2", asset?.id ?? "Select an asset"));
@@ -26,7 +30,22 @@ function inspect(id) {
   ui.detail.append(info);
   const link = element("a", "Download cooked bundle");
   link.href = catalog.bundle;
-  ui.detail.append(link, element("p", "3D renderer not installed in this gallery build."));
+  ui.detail.append(link);
+  if (!["model","mesh","texture"].includes(asset.kind)) return;
+  const canvas = document.createElement("canvas");
+  canvas.className = "preview";
+  const status = element("p", "Loading cooked preview…");
+  ui.detail.prepend(canvas, status);
+  try {
+    const bundle = await bundlePromise;
+    if (revision !== selectionRevision) return;
+    if (asset.kind === "texture") {
+      previewTexture(canvas,bundle.texture(asset.id));status.textContent = "Cooked RGBA8 texture";
+    } else {
+      cleanup = previewModel(canvas,bundle,asset);
+      status.textContent = "Rest pose · drag to orbit · scroll to zoom";
+    }
+  } catch(e) {if(revision === selectionRevision){canvas.remove();status.textContent = e.message;}}
 }
 function render() {
   const query = ui.search.value.toLowerCase();
@@ -50,5 +69,9 @@ try {
   if (catalog.version !== 1) throw Error("Unsupported catalog version");
   options(ui.package, catalog.packages.map(pkg => pkg.id), "All repositories");
   options(ui.kind, [...new Set(catalog.assets.map(asset => asset.kind))].sort(), "All types");
+  bundlePromise = fetch(catalog.bundle).then(r => {if(!r.ok)throw Error("Bundle HTTP "+r.status);return r.arrayBuffer();}).then(decodeBundle);
+  bundlePromise.catch(e=>{ui.status.textContent=e.message;});
   render();
+  const first = catalog.assets.find(a=>a.kind==="model") ?? catalog.assets.find(a=>a.kind==="mesh");
+  if(first) inspect(first.id);
 } catch (error) { ui.status.textContent = error.message; }

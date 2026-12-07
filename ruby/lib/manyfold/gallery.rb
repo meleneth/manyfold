@@ -37,7 +37,7 @@ module Manyfold
       root = File.expand_path(output)
       FileUtils.mkdir_p(File.join(root, "bundles"))
       publish(File.join(root, catalog.fetch(:bundle)), bundle)
-      %w[index.html gallery.js gallery.css].each do |name|
+      %w[index.html gallery.js gallery.css renderer.js].each do |name|
         publish(File.join(root, name), File.binread(File.join(__dir__, "gallery", name)))
       end
       # Commit pointer last; old content-addressed bundles remain readable.

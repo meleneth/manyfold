@@ -30,7 +30,7 @@ class GalleryTest < Minitest::Test
       bundle = File.binread(File.join(gallery, catalog.fetch("bundle")))
       assert_equal "MFDB", bundle[0, 4]
       assert_equal Digest::SHA256.hexdigest(bundle), File.basename(catalog.fetch("bundle"), ".mfdb")
-      %w[index.html gallery.js gallery.css].each { |name| assert File.file?(File.join(gallery, name)) }
+      %w[index.html gallery.js gallery.css renderer.js].each { |name| assert File.file?(File.join(gallery, name)) }
       before = File.mtime(catalog_path)
       run_cli("gallery", "--build-only", cwd: project)
       assert_equal before, File.mtime(catalog_path)
