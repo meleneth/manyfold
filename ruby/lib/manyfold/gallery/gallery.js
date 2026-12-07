@@ -78,6 +78,7 @@ try {
   bundlePromise = fetch(catalog.bundle).then(r => {if(!r.ok)throw Error("Bundle HTTP "+r.status);return r.arrayBuffer();}).then(decodeBundle);
   bundlePromise.catch(e=>{ui.status.textContent=e.message;});
   render();
-  const first = catalog.assets.find(a=>a.kind==="model") ?? catalog.assets.find(a=>a.kind==="mesh");
+  const remembered=sessionStorage.getItem("manyfold-selection");sessionStorage.removeItem("manyfold-selection");
+  const first = catalog.assets.find(a=>a.id===remembered) ?? catalog.assets.find(a=>a.kind==="model") ?? catalog.assets.find(a=>a.kind==="mesh");
   if(first) inspect(first.id);
 } catch (error) { ui.status.textContent = error.message; }

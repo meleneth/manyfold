@@ -34,7 +34,7 @@ begin
   OptionParser.new do |options|
     options.banner = "usage: manyfold [--manifest PATH] [--reproducible] new|generate|gallery|install|update|override|list|inspect|check|cook"
     options.on("-h", "--help") { puts options; exit }
-    options.on("--version") { puts "manyfold 0.1.3"; exit }
+    options.on("--version") { puts "manyfold 0.1.4"; exit }
     options.on("--manifest PATH") { |value| file = value }
     options.on("--reproducible") { reproducible = true }
   end.order!(ARGV)
@@ -65,7 +65,7 @@ begin
     puts File.expand_path(output)
     if serve
       require_relative "../lib/manyfold/gallery_server"
-      Manyfold::GalleryServer.serve(output, port: port, browser: browser)
+      Manyfold::GalleryServer.serve(output, port: port, browser: browser, repositories: reproducible ? nil : repositories, compiler: compiler)
     end
   elsif %w[install update override list inspect check roots cook].include?(command)
     repositories = Manyfold::Repositories.new(file)

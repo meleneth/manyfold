@@ -49,7 +49,8 @@ module Manyfold
           entry[:part_sources] = graph.model_locations.fetch(node.fetch(:id), {}).transform_values do |location|
             path = location.fetch(:path)
             relative = path.start_with?(owner.root + File::SEPARATOR) ? path.delete_prefix(owner.root + File::SEPARATOR) : nil
-            { path: relative, line: location.fetch(:line), editable: !!relative && (owner.revision.nil? || owner.override) }
+            { path: relative, line: location.fetch(:line), editable: !!relative && (owner.revision.nil? || owner.override),
+              digest: relative && Digest::SHA256.file(path).hexdigest }
           end
         end
         entry

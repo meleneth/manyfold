@@ -1,4 +1,4 @@
-// Edits are local preview state. Export explicit Ruby values; never rewrite arbitrary executable DSL.
+// Preview edits can be committed through the local, AST-validated source editor.
 export function playbackControls(rig,state) {
   const root=document.createElement("fieldset");
   root.className="inspector";
@@ -32,12 +32,19 @@ export function partControls(asset,rig,state) {
   const isolate=check("Isolate selected part",v=>state.isolate=v);
   const hidden=check("Hide selected part",v=>v?state.hidden.add(select.value):state.hidden.delete(select.value));
   const reset=document.createElement("button");reset.type="button";reset.textContent="Reset preview edits";
+  const save=document.createElement("button");save.type="button";save.textContent="Save to Ruby DSL";
+  const result=document.createElement("p");result.setAttribute("role","status");
   function update(){
     const name=select.value, original=parts.find(([n])=>n===name)?.[1];if(!original)return;
     state.selected=name;fields.replaceChildren();hidden.querySelector("input").checked=state.hidden.has(name);
     const p=state.edits.get(name)??{attach_to:original.attach_to??null,space:original.space??"model",offset:structuredClone(original.offset??{})};
     const loc=asset.part_sources?.[name];source.textContent=loc?.path?loc.path+":"+loc.line+(loc.editable?" (working source)":" (locked source)"):"Declaration location unavailable";
-    function change(){state.edits.set(name,p);showSnippet();}
+    save.disabled=!loc?.editable||!state.edits.has(name);
+    function change(){state.edits.set(name,p);save.disabled=!loc?.editable;showSnippet();}
+    save.onclick=async()=>{
+      save.disabled=true;result.textContent="Validating source edit…";
+      try{const response=await fetch("/api/attachment",{method:"POST",headers:{"Content-Type":"application/json","X-Manyfold-Edit":"1"},body:JSON.stringify({model:asset.id,part:name,digest:loc.digest,...p})});const reply=await response.json();if(!response.ok)throw Error(reply.error);result.textContent="Saved. Reloading cooked gallery.";sessionStorage.setItem("manyfold-selection",asset.id);location.reload();}catch(e){result.textContent=e.message;save.disabled=false;}
+    };
     function showSnippet(){
       const vector=v=>"["+v.join(", ")+"]";
       snippet.value="attach_to: "+(p.attach_to?":"+p.attach_to:"nil")+", space: :"+p.space+", offset: { "+["translation","rotation","scale"].map(k=>k+": "+vector(p.offset[k]??(k==="scale"?[1,1,1]:[0,0,0]))).join(", ")+" }";
@@ -55,7 +62,7 @@ export function partControls(asset,rig,state) {
     showSnippet();
   }
   select.onchange=update;reset.onclick=()=>{state.edits.delete(select.value);update();};
-  root.append(select,source,axes,isolate,hidden,fields,reset,snippet);update();return root;
+  root.append(select,source,axes,isolate,hidden,fields,reset,save,result,snippet);update();return root;
 }
 export function axisOverlay(canvas,state){
   const wrap=document.createElement("div");wrap.className="preview-wrap";canvas.replaceWith(wrap);wrap.append(canvas);
