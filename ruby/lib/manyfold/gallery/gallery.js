@@ -42,7 +42,16 @@ async function inspect(id) {
     if (asset.kind === "texture") {
       previewTexture(canvas,bundle.texture(asset.id));status.textContent = "Cooked RGBA8 texture";
     } else {
-      cleanup = previewModel(canvas,bundle,asset);
+      const rig = catalog.rigs?.[asset.model?.rig];
+      const playback = {};
+      cleanup = previewModel(canvas,bundle,asset,rig,playback);
+      if(rig?.clips.length){
+        const select=document.createElement("select");
+        select.append(new Option("Rest pose",""),...rig.clips.map((clip,i)=>new Option(clip.name,String(i))));
+        select.setAttribute("aria-label","Animation clip");
+        select.onchange=()=>{playback.clip=select.value===""?null:rig.clips[Number(select.value)];playback.start=performance.now();};
+        ui.detail.insertBefore(select,canvas);
+      }
       status.textContent = "Rest pose · drag to orbit · scroll to zoom";
     }
   } catch(e) {if(revision === selectionRevision){canvas.remove();status.textContent = e.message;}}
