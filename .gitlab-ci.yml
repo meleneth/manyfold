@@ -4,7 +4,7 @@ test:
   stage: test
   before_script:
     - apt-get update
-    - apt-get install -y --no-install-recommends ruby ruby-minitest cmake ninja-build git g++ llvm
+    - apt-get install -y --no-install-recommends ruby ruby-minitest ruby-webrick cmake ninja-build git g++ llvm
   script:
     - cmake -S . -B build -G Ninja
     - ctest --test-dir build --output-on-failure

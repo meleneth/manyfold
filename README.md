@@ -13,6 +13,7 @@ From a Manyfold checkout:
 ```sh
 bundle install
 bundle exec rake install
+rbenv rehash # when using rbenv
 ```
 
 RubyGems installs the command wrappers for `manyfold`, `manyfold-atlas`, and
@@ -23,13 +24,15 @@ From a consuming project with a resolved Manyfold manifest:
 
 ```sh
 manyfold gallery
-python3 -m http.server 12333 --bind 127.0.0.1 --directory gallery
 ```
 
-Open http://localhost:12333. Projects containing rigs must provide the native
-animation compiler via `--animation-compiler PATH` or
-`MANYFOLD_ANIMATION_COMPILER`. The Ruby gem packages the CLI and gallery resources;
-the native runtime and compiler remain CMake-managed.
+The gallery starts a loopback-only server on port 12333 and opens your browser.
+Use Ctrl+C to stop it, `--build-only` to generate files without serving, or
+`--no-browser` to serve without opening a browser. `--port` selects another port.
+Gem installation builds the native animation compiler with CMake, Ninja, a C++20
+compiler and Git (required on the host). Ozz is fetched at its pinned revision.
+`--animation-compiler PATH` and `MANYFOLD_ANIMATION_COMPILER` remain overrides.
+The game runtime remains CMake-managed.
 
 ## CMake integration
 

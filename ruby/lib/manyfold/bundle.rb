@@ -4,6 +4,7 @@ require "tmpdir"
 require_relative "rig_writer"
 require_relative "../manyfold"
 require_relative "atlas"
+require_relative "native"
 
 module Manyfold
   # Fixed-output development bundle. No dependency on the executable or GPU.
@@ -36,7 +37,7 @@ module Manyfold
         kind = id.split(":", 2).first
         bytes, format = case kind
                         when "rig"
-                          raise Error, "rig requires native animation compiler" unless animation_compiler
+                          animation_compiler = Native.animation_compiler(animation_compiler)
                           [compile_rig(graph, id, selected, animation_compiler), "ozz_rig_v1"]
                         when "mesh"
                           raise Error, "expected OBJ: #{source}" unless File.extname(source) == ".obj"

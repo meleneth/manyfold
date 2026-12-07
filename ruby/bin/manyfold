@@ -34,7 +34,7 @@ begin
   OptionParser.new do |options|
     options.banner = "usage: manyfold [--manifest PATH] [--reproducible] new|generate|gallery|install|update|override|list|inspect|check|cook"
     options.on("-h", "--help") { puts options; exit }
-    options.on("--version") { puts "manyfold 0.1.0"; exit }
+    options.on("--version") { puts "manyfold 0.1.1"; exit }
     options.on("--manifest PATH") { |value| file = value }
     options.on("--reproducible") { reproducible = true }
   end.order!(ARGV)
@@ -48,8 +48,14 @@ begin
     puts Manyfold::Scaffold.generate(file, args.fetch(0), args.fetch(1), rig: args[2])
   elsif command == "gallery"
     output = "gallery"
+    serve = true
+    browser = true
+    port = 12333
     compiler = ENV["MANYFOLD_ANIMATION_COMPILER"]
     OptionParser.new do |options|
+      options.on("--build-only") { serve = false }
+      options.on("--no-browser") { browser = false }
+      options.on("--port PORT", Integer) { |value| port = value }
       options.on("--output PATH") { |value| output = value }
       options.on("--animation-compiler PATH") { |value| compiler = value }
     end.parse!(args)
@@ -57,6 +63,10 @@ begin
     repositories = Manyfold::Repositories.new(file).resolve(reproducible: reproducible)
     Manyfold::Gallery.build(repositories, output, animation_compiler: compiler)
     puts File.expand_path(output)
+    if serve
+      require_relative "../lib/manyfold/gallery_server"
+      Manyfold::GalleryServer.serve(output, port: port, browser: browser)
+    end
   elsif %w[install update override list inspect check roots cook].include?(command)
     repositories = Manyfold::Repositories.new(file)
     count = { "install" => 0..0, "update" => 1..1, "override" => 1..2, "list" => 0..0,

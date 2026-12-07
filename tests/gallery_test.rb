@@ -20,7 +20,7 @@ class GalleryTest < Minitest::Test
       project = File.join(root, "demo")
       run_cli("generate", "model", "wolf", cwd: project)
       run_cli("generate", "texture", "paint", cwd: project)
-      run_cli("gallery", cwd: project)
+      run_cli("gallery", "--build-only", cwd: project)
       gallery = File.join(project, "gallery")
       catalog_path = File.join(gallery, "catalog.json")
       original = File.binread(catalog_path)
@@ -32,16 +32,16 @@ class GalleryTest < Minitest::Test
       assert_equal Digest::SHA256.hexdigest(bundle), File.basename(catalog.fetch("bundle"), ".mfdb")
       %w[index.html gallery.js gallery.css].each { |name| assert File.file?(File.join(gallery, name)) }
       before = File.mtime(catalog_path)
-      run_cli("gallery", cwd: project)
+      run_cli("gallery", "--build-only", cwd: project)
       assert_equal before, File.mtime(catalog_path)
       run_cli("generate", "mesh", "extra", cwd: project)
-      run_cli("gallery", cwd: project)
+      run_cli("gallery", "--build-only", cwd: project)
       refute_equal original, File.binread(catalog_path)
       assert File.file?(File.join(gallery, catalog.fetch("bundle")))
       current = File.binread(catalog_path)
       File.write(File.join(project, "assets/mesh/extra/mesh.obj"), "invalid")
       File.write(File.join(project, "assets/asset.rb"), "asset :mesh, :missing, source: 'missing.obj'")
-      _, status = Open3.capture2e(RbConfig.ruby, CLI, "gallery", chdir: project)
+      _, status = Open3.capture2e(RbConfig.ruby, CLI, "gallery", "--build-only", chdir: project)
       refute status.success?
       assert_equal current, File.binread(catalog_path)
     end

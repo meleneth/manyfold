@@ -36,7 +36,8 @@ class PackagingTest < Minitest::Test
       run_command(cli, "new", "demo", cwd: dir, env: env)
       project = File.join(dir, "demo")
       run_command(cli, "generate", "model", "wolf", cwd: project, env: env)
-      run_command(cli, "gallery", cwd: project, env: env)
+      run_command(cli, "generate", "skeleton", "wolf_rig", cwd: project, env: env)
+      run_command(cli, "gallery", "--build-only", cwd: project, env: env)
       gallery = File.join(project, "gallery")
       %w[index.html gallery.js gallery.css catalog.json].each do |name|
         assert File.file?(File.join(gallery, name)), name
@@ -44,6 +45,8 @@ class PackagingTest < Minitest::Test
       catalog = JSON.parse(File.read(File.join(gallery, "catalog.json")))
       assert_includes catalog.fetch("assets").map { |asset| asset.fetch("id") }, "model:demo/wolf"
       assert File.file?(File.join(gallery, catalog.fetch("bundle")))
+      rig = catalog.fetch("assets").find { |asset| asset.fetch("id") == "rig:demo/wolf_rig" }
+      assert_equal "ozz_rig_v1", rig.fetch("artifact").fetch("format")
     end
   end
 end
