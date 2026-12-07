@@ -226,6 +226,31 @@ class RepositoriesTest < Minitest::Test
     refute File.exist?(invalid)
   end
 
+  def test_generate_assets_through_cli
+    cli = File.join(SDK, "ruby/bin/manyfold")
+    path = File.join(@root, "generated")
+    run_cmd(RbConfig.ruby, cli, "new", path)
+    manifest = File.join(path, "ManyfoldPackage.json")
+    commands = [%w[mesh scenery/tree], %w[texture scenery/tree], %w[model creatures/wolf],
+                %w[skeleton humanoid], %w[animation idle humanoid], %w[set woodland]]
+    commands.each { |args| run_cmd(RbConfig.ruby, cli, "--manifest", manifest, "generate", *args) }
+    graph = Manyfold::Repositories.new(manifest).resolve.graph
+    ids = graph.manifest.fetch(:assets).map { |node| node.fetch(:id) }
+    assert_includes ids, "model:generated/creatures/wolf"
+    assert_includes ids, "animation:generated/idle"
+    assert_includes ids, "texture:generated/scenery/tree"
+    original = File.binread(manifest)
+    declaration = File.join(path, "assets/model/creatures/wolf/asset.rb")
+    source = File.binread(declaration)
+    [%w[model creatures/wolf], %w[mesh ../escape], %w[animation broken nonexistent]].each do |args|
+      _, status = Open3.capture2e(RbConfig.ruby, cli, "--manifest", manifest, "generate", *args)
+      refute status.success?
+      assert_equal original, File.binread(manifest)
+      assert_equal source, File.binread(declaration)
+    end
+    refute File.exist?(File.join(path, "assets/animation/broken"))
+  end
+
   private
 
   def consumer(reverse: false, animal_alias: "a", include_animals: true)

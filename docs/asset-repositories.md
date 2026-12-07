@@ -143,3 +143,14 @@ Both the consumer manifest and asset declarations execute Ruby with the
 build user's privileges. Use repositories and revisions you trust. Package
 path validation governs declared file inputs. Ruby code can use the full host
 process environment, filesystem permissions, and process APIs.
+
+## Asset generators
+
+From a standalone package, run `manyfold generate TYPE NAME [RIG]`.
+Supported types are `mesh`, `texture`, `model`, `skeleton`, `animation`, and
+`set`. Meshes and models start with a triangle, textures with a white pixel,
+skeletons with a root bone, and animations with a one-second rest clip for
+an existing rig. Skeleton and animation names are flat DSL identifiers.
+Generated assets are exported automatically; a model's starter mesh remains
+private. Existing declarations are never overwritten. Generation validates the
+resulting graph and rolls back the new declaration and export on failure.

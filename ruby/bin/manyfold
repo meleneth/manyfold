@@ -39,6 +39,9 @@ begin
   if command == "new"
     raise Manyfold::Error, "usage: manyfold new PATH [PACKAGE_ID]" unless (1..2).cover?(args.size)
     puts Manyfold::Scaffold.create(args.fetch(0), id: args[1])
+  elsif command == "generate"
+    raise Manyfold::Error, "usage: manyfold generate TYPE NAME [RIG]" unless (2..3).cover?(args.size)
+    puts Manyfold::Scaffold.generate(file, args.fetch(0), args.fetch(1), rig: args[2])
   elsif %w[install update override list inspect check roots cook].include?(command)
     repositories = Manyfold::Repositories.new(file)
     count = { "install" => 0..0, "update" => 1..1, "override" => 1..2, "list" => 0..0,
@@ -82,7 +85,7 @@ begin
     source, output, bundle_path, compiler = ARGV
     cook(Manyfold.load_directory(source), output, bundle_path, compiler)
   else
-    abort "usage: manyfold [--manifest PATH] [--reproducible] new|install|update|override|list|inspect|check|cook"
+    abort "usage: manyfold [--manifest PATH] [--reproducible] new|generate|install|update|override|list|inspect|check|cook"
   end
 rescue Manyfold::Error, ArgumentError, KeyError, Errno::ENOENT, Errno::EEXIST, OptionParser::ParseError => e
   abort e.message
