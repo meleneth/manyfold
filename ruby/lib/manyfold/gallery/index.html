@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manyfold Gallery</title><link rel="stylesheet" href="gallery.css"></head>
+<body><header><h1>Manyfold Gallery</h1><p id="status" role="status">Loading catalog…</p></header>
+<main><aside><label>Search <input id="search" type="search" placeholder="Asset name"></label>
+<label>Repository <select id="package"><option value="">All repositories</option></select></label>
+<label>Type <select id="kind"><option value="">All types</option></select></label></aside>
+<section aria-label="Assets"><div id="assets"></div></section>
+<section id="detail" aria-label="Asset inspection"><h2>Select an asset</h2></section></main>
+<script type="module" src="gallery.js"></script></body></html>

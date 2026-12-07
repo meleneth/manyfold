@@ -3,6 +3,7 @@
 require_relative "../lib/manyfold/bundle"
 require_relative "../lib/manyfold/repositories"
 require_relative "../lib/manyfold/scaffold"
+require_relative "../lib/manyfold/gallery"
 require "fileutils"
 require "optparse"
 require "tempfile"
@@ -42,6 +43,17 @@ begin
   elsif command == "generate"
     raise Manyfold::Error, "usage: manyfold generate TYPE NAME [RIG]" unless (2..3).cover?(args.size)
     puts Manyfold::Scaffold.generate(file, args.fetch(0), args.fetch(1), rig: args[2])
+  elsif command == "gallery"
+    output = "gallery"
+    compiler = ENV["MANYFOLD_ANIMATION_COMPILER"]
+    OptionParser.new do |options|
+      options.on("--output PATH") { |value| output = value }
+      options.on("--animation-compiler PATH") { |value| compiler = value }
+    end.parse!(args)
+    raise Manyfold::Error, "unexpected gallery arguments" unless args.empty?
+    repositories = Manyfold::Repositories.new(file).resolve(reproducible: reproducible)
+    Manyfold::Gallery.build(repositories, output, animation_compiler: compiler)
+    puts File.expand_path(output)
   elsif %w[install update override list inspect check roots cook].include?(command)
     repositories = Manyfold::Repositories.new(file)
     count = { "install" => 0..0, "update" => 1..1, "override" => 1..2, "list" => 0..0,
@@ -85,7 +97,7 @@ begin
     source, output, bundle_path, compiler = ARGV
     cook(Manyfold.load_directory(source), output, bundle_path, compiler)
   else
-    abort "usage: manyfold [--manifest PATH] [--reproducible] new|generate|install|update|override|list|inspect|check|cook"
+    abort "usage: manyfold [--manifest PATH] [--reproducible] new|generate|gallery|install|update|override|list|inspect|check|cook"
   end
 rescue Manyfold::Error, ArgumentError, KeyError, Errno::ENOENT, Errno::EEXIST, OptionParser::ParseError => e
   abort e.message

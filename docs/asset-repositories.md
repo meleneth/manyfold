@@ -154,3 +154,14 @@ an existing rig. Skeleton and animation names are flat DSL identifiers.
 Generated assets are exported automatically; a model's starter mesh remains
 private. Existing declarations are never overwritten. Generation validates the
 resulting graph and rolls back the new declaration and export on failure.
+
+## Gallery
+
+Run `manyfold gallery --output gallery` in a package or consuming project.
+The static catalog uses the resolved graph and normal cooked MFDB bundle,
+including the consumer's asset selection. For rigs supply
+`--animation-compiler PATH` or `MANYFOLD_ANIMATION_COMPILER`. Serve the output
+with a static HTTP server. The catalog is published last and references a
+content-addressed bundle; old bundles are retained for readers of older catalogs.
+The browser currently provides filtering and metadata inspection; rendering is
+not yet implemented.
