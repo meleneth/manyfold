@@ -50,7 +50,9 @@ module Manyfold
       end)
       @declaration = Manifest.new
       if standalone
-        @declaration.source(:package, path: ".", package: read_json(@manifest).fetch("id"))
+        metadata = read_json(@manifest)
+        @declaration.source(:package, path: ".", package: metadata.fetch("id"))
+        @declaration.select(*metadata.fetch("exports").map { |id| id.sub(":", ":package:") })
       else
         @declaration.instance_eval(File.read(@manifest), @manifest, 1)
       end
@@ -71,13 +73,14 @@ module Manyfold
     def install(update: nil)
       synchronize("#{@lockfile}.guard") do
         resolve(install: true, update: update)
-        save_json(lockfile, { "version" => 1, "repositories" => @resolved.sort.to_h }) if @resolved.any? || File.exist?(lockfile)
+        save_json(lockfile, { "version" => 1, "repositories" => @resolved.sort.to_h, "graph" => dependency_graph }) if @resolved.any? || File.exist?(lockfile)
       end
       self
     end
 
     def resolve(install: false, update: nil, reproducible: false)
-      @locked = File.file?(lockfile) ? versioned_json(lockfile).fetch("repositories") : {}
+      lock = File.file?(lockfile) ? versioned_json(lockfile) : {}
+      @locked = lock.fetch("repositories", {})
       @overrides = !install && File.file?(override_file) ? read_json(override_file) : {}
       @reproducible = reproducible
       @packages, @aliases, @resolved, @remotes, @visiting = {}, {}, {}, {}, []
@@ -96,7 +99,7 @@ module Manyfold
           load_remote(spec, File.dirname(manifest), install).id
         end
       end
-      if !install && @locked != @resolved
+      if !install && (@locked != @resolved || (lock.key?("graph") && lock["graph"] != dependency_graph))
         raise Error, "lockfile does not match #{manifest}; run manyfold install"
       end
       self
@@ -116,8 +119,12 @@ module Manyfold
 
     def override(name, path)
       spec = @declaration.sources[name]
-      raise Error, "unknown Git source alias: #{name}" unless spec&.key?("git")
-      key = source_key(spec, File.dirname(manifest))
+      key = if spec&.key?("git")
+        source_key(spec, File.dirname(manifest))
+      elsif !spec && File.file?(lockfile)
+        versioned_json(lockfile).fetch("repositories").find { |_, entry| entry.fetch("package") == name }&.first
+      end
+      raise Error, "unknown Git source alias or locked package: #{name}" unless key
       synchronize("#{@lockfile}.guard") do
         overrides = File.file?(override_file) ? read_json(override_file) : {}
         if path
@@ -142,6 +149,10 @@ module Manyfold
     end
 
     private
+
+    def dependency_graph
+      packages.sort.to_h.transform_values { |package| package.dependencies.sort.to_h }
+    end
 
     def source_key(spec, base)
       # Relative filesystem remotes are resolved from their declaration. Package
@@ -194,7 +205,12 @@ module Manyfold
         exports = config.fetch("exports")
         dependencies = config.fetch("dependencies", {})
       end
-      raise Error, "duplicate canonical package identity: #{id}" if packages.key?(id)
+      if (previous = packages[id])
+        prior = @remotes.key(previous) || previous.root
+        current = @visiting.last || root
+        raise Error, "duplicate canonical package identity: #{id}; conflicting repository requirements " \
+                     "#{prior} (#{previous.revision || 'local'}) and #{current} (#{revision || 'local'})"
+      end
       package = Package.new(id: id, root: root, assets: assets, exports: exports, dependencies: {},
                             revision: revision, override: overridden)
       packages[id] = package

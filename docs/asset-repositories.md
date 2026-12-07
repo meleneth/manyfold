@@ -47,7 +47,7 @@ manifest.json assets.mfdb`. Append the native Manyfold animation compiler path
 if your assets include rigs. Standalone packages with dependencies first run
 `install` with the same manifest option and may commit their own
 `Manyfoldfile.lock` for repository-local checks. The consumer owns its complete
-transitive lock. Publish tested Git commits and tag releases where appropriate.
+transitive lock, including its resolved package-to-package edges. Publish tested Git commits and tag releases where appropriate.
 Preserve artwork bytes and original provenance records when importing or
 moving art. Record copyright, licensing terms, source, and review status.
 
@@ -74,10 +74,11 @@ a mesh owned by that package. The cooked ID for this example is
 `mesh:example_forest/woodland/oak`. The generated C++ index exposes it as
 `mesh::package_example_forest::id_woodland_soak` inside the target namespace.
 For package index constants, an underscore encodes as `_u` and a slash as
-`_s`. Use `select` to cook only the reachable closure. Without it, Manyfold
-cooks the complete graph. The entire graph is still validated.
+`_s`. Use `select` to cook only the reachable closure. Without it, a consumer manifest cooks the complete graph and a standalone
+package cooks the closure of its exports. Manyfold validates the entire graph.
 
-A package can refer to another package by declaring an alias in its metadata,
+From a standalone package, run `manyfold depend ALIAS GIT REF` to declare
+a dependency. A package can refer to another package using the alias in its metadata,
 such as `"dependencies": {"forest": {"git": "https://git.example.org/art/forest.git",
 "ref": "v1.0"}}`. Use absolute Git URLs for repository dependencies. Aliases in
 this scope can resolve only declared dependencies. A consumer can expose a
@@ -105,7 +106,9 @@ commit. After install the asset sources work offline. A missing checkout reports
 the required revision and the install command. SDK and toolchain dependencies
 such as Ozz have their own provisioning.
 
-Overrides use a live checkout and preserve the lock. Add
+Overrides use a live checkout and preserve the lock. Pass the consumer alias
+for a direct source or the locked canonical package ID for a transitive source.
+Direct aliases take precedence. Add
 `Manyfoldfile.local.json` and `Manyfoldfile.lock.guard` to your ignore list.
 `manyfold list` distinguishes dirty overrides, different revisions, and clean
 overrides at the locked revision. Use `--reproducible` before the CLI subcommand
@@ -137,6 +140,33 @@ can also be used independently for projects with their own composition
 formats. The existing `SOURCE_DIR` entry point still uses the single-directory
 graph and legacy IDs.
 
+## Model composition
+
+Use `include_model` inside a model to reuse a local or exported model. The
+optional prefix namespaces its part names. Its optional block receives each
+original part name and resolved fields and returns field overrides. Unchanged
+references retain their original package identity. New references resolve in
+the declaring model's package. The cooked dependencies contain the resulting
+parts and rig, so replacing a texture does not pull in the old texture.
+
+```ruby
+model :ice_guard, require_mesh: true, require_texture: true do
+  include_model "chibi:chibi" do |name, _|
+    { texture: "ice_guard/torso" } if name == :torso
+  end
+end
+```
+
+Composed models inherit the rig and reject incompatible rig references. Use
+`map_parts` to supply field overrides after composition, such as procedural
+attachment assignments. `configure_model` adds declarations to a model owned
+by the same package. `animations:` on a model adds explicit clips for its rig,
+including clips authored in another package. Clip references, track joints,
+masks, and part attachments are validated. The mesh and texture requirements
+are opt-in for models used with custom renderers. When a part names a mesh or
+texture, regardless of these options, its declaration must identify a real
+source file. Cooking validates the contents.
+
 ## Build-time trust
 
 Both the consumer manifest and asset declarations execute Ruby with the
@@ -163,5 +193,5 @@ including the consumer's asset selection. For rigs supply
 `--animation-compiler PATH` or `MANYFOLD_ANIMATION_COMPILER`. Serve the output
 with a static HTTP server. The catalog is published last and references a
 content-addressed bundle; old bundles are retained for readers of older catalogs.
-The browser currently provides filtering and metadata inspection; rendering is
-not yet implemented.
+The browser renders cooked meshes and textured models and previews compatible
+skeletal clips.

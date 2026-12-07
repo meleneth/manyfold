@@ -66,6 +66,123 @@ class RepositoriesTest < Minitest::Test
     assert_match(/missing cached revision .*run manyfold install/, error.message)
   end
 
+  def test_diamond_locks_and_overrides_shared_transitive_package
+    other = package("other", exports: %w[set:other])
+    cli = File.join(SDK, "ruby/bin/manyfold")
+    run_cmd(RbConfig.ruby, cli, "--manifest", File.join(other, "ManyfoldPackage.json"),
+            "depend", "shared", @a, "main")
+    declaration(other, 'asset_set :other, includes: ["shared:mouse"]')
+    commit(other)
+    consumer(include_animals: false)
+    File.open(@manifest, "a") { |file| file.puts "source :other, git: #{other.dump}, ref: 'main'" }
+    declaration(@consumer, 'asset_set :level, includes: ["b:tree", "other:other"]')
+    resolver.install
+    lock = File.binread("#{@manifest}.lock")
+    data = JSON.parse(lock)
+    assert_equal 3, data.fetch("repositories").size
+    assert_equal({ "shared" => "animals" }, data.dig("graph", "other"))
+    assert_equal({ "animals" => "animals" }, data.dig("graph", "props"))
+    bytes, manifest = Manyfold::Bundle.cook(resolver.resolve(reproducible: true).graph)
+    ids = manifest[:assets].map { |entry| entry[:id] }
+    assert_equal 1, ids.count("mesh:animals/body")
+    refute_includes ids, "mesh:props/spare"
+    write(File.join(@a, "assets/body.obj"), triangle(4))
+    commit(@a)
+    resolver.install
+    assert_equal lock, File.binread("#{@manifest}.lock")
+    assert_equal bytes, Manyfold::Bundle.cook(resolver.resolve(reproducible: true).graph).first
+    resolver.override("animals", @a)
+    refute_equal bytes, Manyfold::Bundle.cook(resolver.resolve.graph).first
+    assert_match(/non-reproducible override for animals/,
+                 assert_raises(Manyfold::Error) { resolver.resolve(reproducible: true) }.message)
+    resolver.override("animals", nil)
+    assert_equal bytes, Manyfold::Bundle.cook(resolver.resolve.graph).first
+  end
+
+  def test_transitive_conflicting_revisions_identify_both_requirements
+    git(@a, "branch", "older")
+    write(File.join(@a, "assets/body.obj"), triangle(4))
+    second = commit(@a)
+    package_metadata(@b) { |config| config["dependencies"]["animals"]["ref"] = "older" }
+    commit(@b)
+    error = assert_raises(Manyfold::Error) { resolver.install }
+    assert_match(/animals.*conflicting repository requirements/, error.message)
+    [@first, second, "older", "main"].each { |value| assert_includes error.message, value }
+  end
+
+  def test_cross_package_composition_and_animations_keep_original_identity
+    package_metadata(@a) { |config| config["exports"].concat(%w[rig:mouse texture:paint]) }
+    File.open(File.join(@a, "assets/asset.rb"), "a") do |file|
+      file.puts <<~DSL
+        asset :texture, :paint, source: "paint.png"
+        skeleton :mouse do
+          bone :root
+          socket :item, bone: :root
+        end
+      DSL
+    end
+    declaration(@a, File.read(File.join(@a, "assets/asset.rb")).sub('part :body, mesh: :body',
+      'skeleton :mouse; part :body, mesh: :body, texture: :paint, attach_to: :item'))
+    write(File.join(@a, "assets/paint.png"), Manyfold::Atlas.encode(1, 1, "\x01\x02\x03\xff".b))
+    declaration(@b, <<~DSL)
+      asset :mesh, :body, source: "body.obj"
+      asset :mesh, :spare, source: "body.obj"
+      asset :texture, :paint, source: "paint.png"
+      model :tree, require_mesh: true, require_texture: true, animations: [:wave] do
+        include_model "animals:mouse", prefix: :inherited do |name, _|
+          { texture: :paint } if name == :body
+        end
+      end
+      animation :wave, rig: "animals:mouse", duration: 1000, additive: true, layer: :motion, mask: { root: 1 } do
+        track(:root) { keyframe 500, rotation: [1, 2, 3] }
+      end
+    DSL
+    write(File.join(@b, "assets/paint.png"), Manyfold::Atlas.encode(1, 1, "\x04\x05\x06\xff".b))
+    commit(@a)
+    commit(@b)
+    consumer(include_animals: false)
+    graph = resolver.install.resolve.graph
+    id = "model:props/tree"
+    assert_equal "rig:animals/mouse", graph.models.fetch(id).fetch(:rig)
+    fields = graph.models.fetch(id).fetch(:parts).to_h.fetch(:inherited_body)
+    assert_equal({ mesh: "mesh:animals/body", texture: "texture:props/paint", attach_to: :item }, fields)
+    assert_equal ["rig:animals/mouse", :wave], graph.clip_identity("animation:props/wave")
+    assert_equal({ root: 1 }, graph.clips_for("rig:animals/mouse").fetch(:wave).first.mask)
+    selection = graph.manifest[:assets].map { |node| node[:id] }
+    assert_includes selection, "animation:props/wave"
+    refute_includes selection, "texture:animals/paint"
+    refute_includes selection, "mesh:props/spare"
+    compiler = ENV["MANYFOLD_TEST_ANIMATION_COMPILER"]
+    if compiler
+      bundle, cooked = Manyfold::Bundle.cook(graph, animation_compiler: compiler)
+      assert_equal bundle, Manyfold::Bundle.cook(graph, animation_compiler: compiler).first
+      rig = cooked[:assets].find { |node| node[:id] == "rig:animals/mouse" }
+      assert_equal "ozz_rig_v1", rig.dig(:artifact, :format)
+    end
+  end
+
+  def test_renderable_parts_require_mesh_texture_and_real_inputs
+    resolver.install
+    declaration(@consumer, 'model(:ghost, require_mesh: true) { part :face, shape: :oval }')
+    error = assert_raises(Manyfold::Error) { resolver.resolve.graph }
+    assert_match(%r{model:game/ghost/face: missing required mesh}, error.message)
+    declaration(@consumer, 'asset(:mesh, :ghost); model(:ghost) { part :face, mesh: :ghost }')
+    error = assert_raises(Manyfold::Error) { resolver.resolve.graph }
+    assert_match(%r{model:game/ghost/face: missing mesh source for mesh:game/ghost}, error.message)
+    declaration(@consumer, <<~DSL)
+      asset :mesh, :body, source: "body.obj"
+      model(:ghost, require_texture: true) { part :face, mesh: :body }
+      asset_set :level, includes: ["model:ghost"]
+    DSL
+    write(File.join(@consumer, "assets/body.obj"), "invalid OBJ")
+    error = assert_raises(Manyfold::Error) { resolver.resolve.graph }
+    assert_match(%r{model:game/ghost/face: missing required texture}, error.message)
+    path = File.join(@consumer, "assets/asset.rb")
+    write(path, File.read(path).sub(", require_texture: true", ""))
+    error = assert_raises(Manyfold::Error) { Manyfold::Bundle.cook(resolver.resolve.graph) }
+    assert_match(%r{mesh:game/body \(model:game/ghost/face\).*unsupported OBJ}, error.message)
+  end
+
   def test_canonical_identity_is_independent_of_alias_order_and_checkout
     resolver.install
     initial = resolver.resolve.graph.manifest

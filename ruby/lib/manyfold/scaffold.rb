@@ -26,7 +26,7 @@ module Manyfold
       type = kind == "skeleton" ? "rig" : kind
       id = "#{type}:#{name}"
       graph = Repositories.new(manifest).resolve.graph
-      existing = graph.manifest.fetch(:assets).map { |node| node.fetch(:id) }
+      existing = graph.asset_ids
       raise Error, "duplicate asset: #{id}" if existing.include?("#{type}:#{config.fetch('id')}/#{name}")
       # Type-separated directories permit mesh and texture to share an identity.
       parent = assets
@@ -74,6 +74,22 @@ module Manyfold
         raise
       end
       dir
+    end
+
+    def self.depend(manifest, name, url, ref)
+      raise Error, "depend requires a standalone package" unless File.basename(manifest) == Repositories::CONTRACT
+      raise Error, "invalid dependency alias: #{name}" unless Repositories::TOKEN.match?(name)
+      spec = Repositories.git_source(url, ref)
+      unless url.include?(":") || url.start_with?("/")
+        raise Error, "repository dependencies require absolute Git URLs"
+      end
+      config = JSON.parse(File.read(manifest))
+      dependencies = config.fetch("dependencies", {})
+      if dependencies.key?(name) && dependencies[name] != spec
+        raise Error, "dependency alias already declared: #{name}"
+      end
+      config["dependencies"] = dependencies.merge(name => spec).sort.to_h
+      replace_manifest(manifest, JSON.pretty_generate(config) + "\n")
     end
 
     def self.replace_manifest(path, bytes)

@@ -18,7 +18,7 @@ module Manyfold
         input = File.join(dir, "rig.txt")
         output = File.join(dir, "rig.ozz")
         rig = graph.rigs.fetch(id)
-        File.write(input, RigWriter.generate_rigs({ rig.first => rig }, graph.clips_for(id, selected)))
+        File.write(input, RigWriter.generate_rigs({ id.split("/").last.delete_prefix("rig:") => rig }, graph.clips_for(id, selected)))
         raise Error, "animation compiler failed for #{id}" unless system(compiler, input, output)
         File.binread(output)
       end
@@ -58,6 +58,12 @@ module Manyfold
           locations[key]
         end
         node[:artifact] = { format: format, sha256: digest, offset: offset, size: bytes.bytesize }
+      rescue Error, ArgumentError => e
+        uses = graph.models.filter_map do |model_id, model|
+          parts = model.fetch(:parts).filter_map { |name, fields| "#{model_id}/#{name}" if fields.value?(id) }
+          parts.empty? ? nil : parts
+        end.flatten
+        raise Error, "#{id}#{uses.empty? ? '' : " (#{uses.join(', ')})"}: #{e.message}"
       end
       json = JSON.generate(manifest).b
       ["MFDB".b + [1, json.bytesize].pack("VQ<") + json + payload, manifest]

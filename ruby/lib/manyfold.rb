@@ -28,7 +28,7 @@ module Manyfold
     def initialize
       @nodes, @sources, @rigs, @clips, @models, @skeletons, @pending_clips = {}, {}, {}, {}, {}, {}, {}
       @exports, @clip_rigs, @clip_names, @pending_dependencies = {}, {}, {}, {}
-      @model_locations = {}
+      @model_locations, @pending_models = {}, {}
     end
 
     def asset(kind, name, depends_on: [], source: nil)
@@ -56,13 +56,13 @@ module Manyfold
       asset(:set, name, depends_on: includes)
     end
 
-    def skeleton(name, &block)
+    def skeleton(name, family: name, &block)
       name = name.to_sym
       Animation.id(name, "skeleton")
       definition = Animation::Skeleton.new(name, &block)
       id = asset(:rig, name)
       @skeletons[id] = definition
-      @rigs[id] = [name, definition.joints, definition.sockets]
+      @rigs[id] = [Animation.id(family.to_sym, "rig family"), definition.joints, definition.sockets]
     end
 
     def animation(name, rig:, role: nil, **settings, &block)
@@ -75,34 +75,25 @@ module Manyfold
       @pending_clips[id] = [name, role, rig_id, @package&.id, settings, block]
     end
 
-    def model(name, &block)
+    def model(name, require_mesh: false, require_texture: false, animations: [], &block)
+      id = asset(:model, name)
       definition = Model.new
       definition.instance_eval(&block)
-      refs = {}
-      rig = definition.rig
-      refs[:rig] = resolve(rig, package: @package, aliases: @aliases || {}, kind: :rig) if rig
-      parts = definition.parts.map do |part, fields|
-        part_refs = {}
-        %i[mesh texture].each do |kind|
-          next unless fields[kind]
-          part_refs[kind] = resolve(fields.fetch(kind), package: @package, aliases: @aliases || {}, kind: kind)
-        end
-        [part, fields.merge(part_refs)]
-      end
-      deps = [refs[:rig], *parts.flat_map { |_, fields| fields.values_at(:mesh, :texture) }].compact
-      id = asset(:model, name)
-      @nodes[id] = deps.uniq.sort
-      @models[id] = { rig: refs[:rig], parts: parts }
-      @model_locations[id] = definition.locations.transform_values do |path, line|
-        { path: path, line: line }
-      end
+      @pending_models[id] = [definition, @package, @aliases || {}, require_mesh, require_texture, animations]
+      id
+    end
+
+    def configure_model(name, &block)
+      id = canonical("model", name, @package)
+      definition, = @pending_models.fetch(id) { raise Error, "unknown model: #{id}" }
+      definition.instance_eval(&block)
     end
 
     class Model
-      attr_reader :rig, :parts, :locations
+      attr_reader :rig, :entries, :transforms
+
       def initialize
-        @parts = {}
-        @locations = {}
+        @entries, @transforms = [], []
       end
 
       def skeleton(reference)
@@ -111,10 +102,18 @@ module Manyfold
       end
 
       def part(name, **fields)
-        raise Error, "duplicate model part: #{name}" if parts.key?(name)
-        parts[name] = fields
         location = caller_locations(1, 1).first
-        @locations[name] = [location.absolute_path || location.path, location.lineno]
+        @entries << [:part, name, fields, { path: location.absolute_path || location.path, line: location.lineno }]
+      end
+
+      # The optional block returns field overrides per imported part.
+      def include_model(reference, prefix: nil, &block)
+        @entries << [:model, reference, prefix, block]
+      end
+
+      # Apply fields after composition. Return a hash of changed fields.
+      def map_parts(&block)
+        @transforms << block
       end
     end
 
@@ -161,18 +160,31 @@ module Manyfold
       end
       @pending_clips.each { |id, (_, _, rig, *)| @clip_rigs[id] = rig }
       @pending_clips.clear
+      @pending_models.each_key { |id| finish_model(id, []) }
+      @pending_models.clear
       @models.each do |id, model|
-        next unless model[:rig]
-        rig = @skeletons.fetch(model[:rig]) { raise Error, "#{id}: missing rig #{model[:rig]}" }
+        rig_id = model[:rig]
+        rig = @skeletons.fetch(rig_id) { raise Error, "#{id}: missing rig #{rig_id}" } if rig_id
         model[:parts].each do |name, fields|
           joint = fields[:attach_to]
-          unless rig.joints.key?(joint) || rig.sockets.key?(joint)
-            raise Error, "#{id}/#{name}: unknown rig joint or socket #{joint.inspect}"
+          where = "#{id}/#{name}"
+          if rig
+            unless rig.joints.key?(joint) || rig.sockets.key?(joint)
+              raise Error, "#{where}: unknown rig joint or socket #{joint.inspect}"
+            end
+          elsif joint || fields.key?(:offset) || fields[:space] == :socket
+            raise Error, "#{where}: attachment requires a rig"
+          end
+          Animation.transform(fields.fetch(:offset), "#{where}/offset") if fields.key?(:offset)
+          if fields.key?(:space) && !%i[model socket].include?(fields[:space])
+            raise Error, "#{where}: invalid attachment space #{fields[:space].inspect}"
           end
         end
       end
       self
     end
+
+    def asset_ids = @nodes.keys
 
     def clip_identity(id)
       [@clip_rigs.fetch(id), @clip_names.fetch(id)]
@@ -251,6 +263,72 @@ module Manyfold
     end
 
     private
+
+    def finish_model(id, active)
+      return @models.fetch(id) if @models.key?(id)
+      raise Error, "model composition cycle: #{(active + [id]).join(' -> ')}" if active.include?(id)
+      definition, package, aliases, require_mesh, require_texture, animations = @pending_models.fetch(id) do
+        raise Error, "missing model definition: #{id} (#{active.join(' -> ')})"
+      end
+      rig = resolve(definition.rig, package: package, aliases: aliases, kind: :rig) if definition.rig
+      parts, locations = {}, {}
+      add = lambda do |name, fields, location|
+        raise Error, "#{id}/#{name}: duplicate model part" if parts.key?(name)
+        definition.transforms.each do |transform|
+          fields = fields.merge(resolve_part(transform.call(name, fields), id, name, package, aliases))
+        end
+        { mesh: require_mesh, texture: require_texture }.each do |kind, required|
+          reference = fields[kind]
+          raise Error, "#{id}/#{name}: missing required #{kind} reference" if required && !reference
+          if reference && !@sources.key?(reference)
+            raise Error, "#{id}/#{name}: missing #{kind} source for #{reference}"
+          end
+        end
+        parts[name] = fields
+        locations[name] = location if location
+      end
+      definition.entries.each do |entry, first, second, third|
+        if entry == :part
+          add.call(first, resolve_part(second, id, first, package, aliases), third)
+        else
+          base_id = resolve(first, package: package, aliases: aliases, kind: :model)
+          base = finish_model(base_id, active + [id])
+          if rig && base[:rig] && rig != base[:rig]
+            raise Error, "#{id}: incompatible rig #{rig} for included model #{base_id} (#{base[:rig]})"
+          end
+          rig ||= base[:rig]
+          base.fetch(:parts).each do |name, fields|
+            imported = second ? :"#{second}_#{name}" : name
+            overrides = third ? resolve_part(third.call(name, fields), id, imported, package, aliases) : {}
+            location = !third && definition.transforms.empty? ? @model_locations.fetch(base_id)[name] : nil
+            add.call(imported, fields.merge(overrides), location)
+          end
+        end
+      end
+      raise Error, "#{id}: missing renderable parts" if parts.empty? && (require_mesh || require_texture)
+      clips = animations.map do |reference|
+        clip = resolve(reference, package: package, aliases: aliases, kind: :animation)
+        unless rig && @clip_rigs[clip] == rig
+          raise Error, "#{id}: animation #{clip} does not target model rig #{rig.inspect}"
+        end
+        clip
+      end
+      dependencies = [rig, *clips, *parts.values.flat_map { |fields| fields.values_at(:mesh, :texture) }]
+      @nodes[id] = dependencies.compact.uniq.sort
+      @model_locations[id] = locations
+      @models[id] = { rig: rig, parts: parts.to_a }
+    end
+
+    def resolve_part(fields, model, part, package, aliases)
+      fields.to_h do |key, value|
+        if value && %i[mesh texture].include?(key)
+          value = resolve(value, package: package, aliases: aliases, kind: key)
+        end
+        [key, value]
+      end
+    rescue Error => e
+      raise Error, "#{model}/#{part}: #{e.message}"
+    end
 
     def require_node(id)
       raise Error, "missing asset: #{id}" unless @nodes.key?(id)

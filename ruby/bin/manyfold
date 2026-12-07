@@ -32,7 +32,7 @@ begin
   file = nil
   reproducible = ENV["MANYFOLD_REPRODUCIBLE"] == "1"
   OptionParser.new do |options|
-    options.banner = "usage: manyfold [--manifest PATH] [--reproducible] new|generate|gallery|install|update|override|list|inspect|check|cook"
+    options.banner = "usage: manyfold [--manifest PATH] [--reproducible] new|generate|depend|gallery|install|update|override|list|inspect|check|cook"
     options.on("-h", "--help") { puts options; exit }
     options.on("--version") { puts "manyfold 0.1.5"; exit }
     options.on("--manifest PATH") { |value| file = value }
@@ -46,6 +46,9 @@ begin
   elsif command == "generate"
     raise Manyfold::Error, "usage: manyfold generate TYPE NAME [RIG]" unless (2..3).cover?(args.size)
     puts Manyfold::Scaffold.generate(file, args.fetch(0), args.fetch(1), rig: args[2])
+  elsif command == "depend"
+    raise Manyfold::Error, "usage: manyfold depend ALIAS GIT REF" unless args.size == 3
+    Manyfold::Scaffold.depend(file, *args)
   elsif command == "gallery"
     output = "gallery"
     serve = true
@@ -110,7 +113,7 @@ begin
     source, output, bundle_path, compiler = ARGV
     cook(Manyfold.load_directory(source), output, bundle_path, compiler)
   else
-    abort "usage: manyfold [--manifest PATH] [--reproducible] new|generate|gallery|install|update|override|list|inspect|check|cook"
+    abort "usage: manyfold [--manifest PATH] [--reproducible] new|generate|depend|gallery|install|update|override|list|inspect|check|cook"
   end
 rescue Manyfold::Error, ArgumentError, KeyError, Errno::ENOENT, Errno::EEXIST, OptionParser::ParseError => e
   abort e.message

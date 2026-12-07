@@ -29,6 +29,14 @@ class GraphTest < Minitest::Test
     graph.asset :model, :b, depends_on: ["model:a"]
     assert_raises(Manyfold::Error) { graph.manifest }
   end
+  def test_model_composition_cycle_reports_chain
+    graph = Manyfold::Graph.new
+    graph.model(:first) { include_model :second }
+    graph.model(:second) { include_model :first }
+    error = assert_raises(Manyfold::Error) { graph.finish }
+    assert_match(/model:first -> model:second -> model:first/, error.message)
+  end
+
   def test_invalid_id
     assert_raises(Manyfold::Error) { Manyfold::Graph.new.asset :mesh, "../body" }
   end
